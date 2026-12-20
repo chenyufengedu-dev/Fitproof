@@ -5,6 +5,12 @@ from unittest.mock import Mock, patch
 
 
 class SingleVideoPipelineTests(unittest.TestCase):
+    def setUp(self):
+        from backend import main
+        # 核验/溯源结果有进程内缓存，不同用例 mock 了不同的模型输出，必须隔离
+        main.VERIFY_CACHE.clear()
+        main.CLAIM_ORIGIN_CACHE.clear()
+
     def test_require_douyin_video_link_rejects_recommendation_page(self):
         from backend import main
 
@@ -261,13 +267,13 @@ class SingleVideoPipelineTests(unittest.TestCase):
             calls.append(max_tokens)
             return "回答"
 
-        req = main.FollowupRequest(analysis={}, question="什么是HIIT", history=[])
+        req = main.FollowupSingleRequest(topic="HIIT", claims=[], question="什么是HIIT", history=[])
 
         with patch.object(main, "llm_chat", side_effect=fake_llm):
-            result = asyncio.run(main.followup(req))
+            result = asyncio.run(main.followup_single(req))
 
-        self.assertEqual(result, {"answer": "回答"})
-        self.assertEqual(calls, [8192])
+        self.assertEqual(result["answer"], "回答")
+        self.assertTrue(calls and all(tokens >= 8192 for tokens in calls))
 
     def test_content_router_accepts_explicit_health_claim(self):
         from backend import main

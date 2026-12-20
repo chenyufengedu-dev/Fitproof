@@ -4,7 +4,7 @@ import test from 'node:test'
 
 import { resolvePosterFrontendRoot } from '../../app/api/share-poster/posterRoot.mjs'
 
-const rendererParts = ['public', 'FitProof-share-9x16', 'poster', 'render_mobile_v9_6_9x16.js']
+const rendererParts = ['server', 'share-poster', 'render_mobile_v9_6_9x16.js']
 
 test('poster renderer resolves from a flattened production frontend directory', () => {
   const cwd = path.join(path.parse(process.cwd()).root, 'root', 'fitproof')

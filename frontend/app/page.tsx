@@ -6,14 +6,15 @@ import InputPage from '@/components/InputPage'
 import ContentRejectionModal from '@/components/ContentRejectionModal'
 import LoadingPage from '@/components/LoadingPage'
 import SingleResultPage from '@/components/SingleResultPage'
-import { analyzeSingle, analyzeSingleUpload, verifyClaim, verifyClaimStream } from '@/lib/api'
+import { analyzeSingle, analyzeSingleUpload, StreamUnavailableError, verifyClaim, verifyClaimStream } from '@/lib/api'
+import type { ReasoningStep } from '@/components/verify/ReasoningTrace'
 import BottomNav from '@/components/BottomNav'
 import KnowledgeTab from '@/components/KnowledgeTab'
 import ProfileTab from '@/components/ProfileTab'
 import { appendHistory } from '@/lib/history'
 
-// 本地完整版：.env.local 设 NEXT_PUBLIC_API_URL=http://localhost:8000，走 Python 后端（含真实链接分析）
-// 云端（Vercel）：不设该变量，走同源的 Next 云函数 /api/*（预置话题 + AI 答疑）
+// 后端地址：本地开发在 .env.local 设 NEXT_PUBLIC_API_URL=http://localhost:8000；
+// 部署时设为网站自己的地址（nginx 把 /api/* 转给 Python 后端）。不设时只有「用样例数据」可用。
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || ''
 type TabId = 'verify' | 'knowledge' | 'profile'
 
@@ -99,59 +100,37 @@ export default function Home() {
     setPageState('singleClaims')
   }
 
-  async function handleVerifySingleClaim(claim: Claim, index: number, onStep?: (step: { label: string; detail?: string; tone?: 'ok' | 'warn'; sources?: string[] }) => void, onResult?: (result: VerifyResult) => void): Promise<VerifyResult> {
+  async function handleVerifySingleClaim(claim: Claim, index: number, onStep?: (step: ReasoningStep) => void, onResult?: (result: VerifyResult) => void): Promise<VerifyResult> {
+    // 样例数据：直接用预置结果，不发请求——只部署前端时样例也能完整演示。
     const sampleResult = sampleVerifyResults?.[index]
-    try {
-      const result = sampleResult || await verifyClaimStream(claim.claim, topic, claim.video_refs, 5, onStep, onResult).catch(() => verifyClaim(claim.claim, topic, claim.video_refs, 5))
-      if (singleData) {
-        appendHistory({
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          claim: claim.claim,
-          signal: claim.signal,
-          topic,
-          reference: {
-            author: singleData.reference.author,
-            title: singleData.reference.title,
-            url: singleData.reference.url,
-          },
-          result,
-          createdAt: new Date().toISOString(),
-        })
-      }
-      return result
-    } catch (e) {
-      throw new Error(e instanceof Error ? e.message : '核验失败，请重试')
+    if (sampleResult) return sampleResult
+    const result = await verifyClaimStream(claim.claim, topic, claim.video_refs, 5, onStep, onResult)
+      .catch((e) => {
+        if (e instanceof StreamUnavailableError) return verifyClaim(claim.claim, topic, claim.video_refs, 5)
+        throw e
+      })
+    if (singleData) {
+      appendHistory({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        claim: claim.claim,
+        signal: claim.signal,
+        topic,
+        reference: {
+          author: singleData.reference.author,
+          title: singleData.reference.title,
+          url: singleData.reference.url,
+        },
+        result,
+        createdAt: new Date().toISOString(),
+      })
     }
-  }
-
-  async function handleReverifySingleClaim(claim: Claim, index: number, onStep?: (step: { step?: string; label: string; detail?: string; tone?: 'ok' | 'warn'; status?: 'done' | 'working'; sources?: string[] }) => void): Promise<VerifyResult> {
-    try {
-      const result = await verifyClaimStream(claim.claim, topic, claim.video_refs, 5, onStep)
-      if (singleData) {
-        appendHistory({
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          claim: claim.claim,
-          signal: claim.signal,
-          topic,
-          reference: {
-            author: singleData.reference.author,
-            title: singleData.reference.title,
-            url: singleData.reference.url,
-          },
-          result,
-          createdAt: new Date().toISOString(),
-        })
-      }
-      return result
-    } catch (e) {
-      throw new Error(e instanceof Error ? e.message : `第 ${index + 1} 条说法核验失败，请重试`)
-    }
+    return result
   }
 
   function renderVerifyContent(): ReactNode {
     if (pageState === 'loading') return <LoadingPage topic={topic} mode="single" startedAt={loadingStartedAt} />
     if (pageState === 'singleClaims' && singleData) {
-      return <SingleResultPage data={singleData} topic={topic} onBack={() => setPageState('input')} onVerifyClaim={handleVerifySingleClaim} onReverifyClaim={handleReverifySingleClaim} />
+      return <SingleResultPage data={singleData} topic={topic} onBack={() => setPageState('input')} onVerifyClaim={handleVerifySingleClaim} />
     }
     return <InputPage apiBaseUrl={API_BASE_URL} onAnalyzeSingle={handleAnalyzeSingle} onAnalyzeUpload={handleAnalyzeUpload} onSingleSampleLoaded={handleSingleSampleLoaded} initialError={inputError} />
   }

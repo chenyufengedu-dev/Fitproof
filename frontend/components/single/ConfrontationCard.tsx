@@ -3,7 +3,7 @@ import { citedEvidence, isEvidenceDowngraded } from '@/lib/single'
 import { uniqueEvidenceById } from '@/components/verify/EvidenceCitation'
 import ReasoningTrace, { type ReasoningStep } from '@/components/verify/ReasoningTrace'
 import AuthorityDiagnosisCard from '@/components/single/AuthorityDiagnosisCard'
-import { ClaimIcon, claimGroupsLabel, closestFrame, formatFrameTime, proxiedImg, signalClass, videoTimeUrl, type VerifyState } from '@/components/single/shared'
+import { claimGroupsLabel, signalClass, videoTimeUrl, type VerifyState } from '@/components/single/shared'
 
 export default function ConfrontationCard({ claim, state, keyframes, onRetry, onEvidence, onOpenImage, claimCount, claimIndex, videoUrl, animate = false }: { claim: Claim; state: VerifyState; keyframes: Keyframe[]; onRetry: () => void; onEvidence: (evidence: EvidenceEntry[]) => void; onOpenImage: (frame: Keyframe) => void; claimCount: number; claimIndex: number; videoUrl: string; animate?: boolean }) {
   const result = state.status === 'done' ? state.result : undefined

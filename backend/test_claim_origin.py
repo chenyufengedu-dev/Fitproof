@@ -9,6 +9,12 @@ if str(BACKEND_DIR) not in sys.path:
 
 
 class ClaimOriginTests(unittest.TestCase):
+    def setUp(self):
+        from backend import main
+        # 核验/溯源结果有进程内缓存，不同用例 mock 了不同的模型输出，必须隔离
+        main.VERIFY_CACHE.clear()
+        main.CLAIM_ORIGIN_CACHE.clear()
+
     def test_parse_claim_origin_accepts_safe_allowed_origin(self):
         from backend import main
 

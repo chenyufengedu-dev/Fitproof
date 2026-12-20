@@ -1,59 +1,26 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { Claim, EvidenceEntry, Keyframe, SingleActionAdvice, SingleAnalyzeResponse, VerifyResult } from '@/types'
-import { citedEvidence, isEvidenceDowngraded } from '@/lib/single'
-import { buildSingleActions, followupSingle, followupSingleStream } from '@/lib/api'
-import ChatMarkdown from '@/components/ChatMarkdown'
-import { ActionIcon } from '@/components/StepIcon'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import type { Claim, SingleActionAdvice, SingleAnalyzeResponse, VerifyResult } from '@/types'
+import { buildSingleActions } from '@/lib/api'
 import CourtCardShell from '@/components/CourtCardShell'
-import FitProofCat from '@/components/FitProofCat'
 import VerifyTopBar from '@/components/VerifyTopBar'
 import CardPager from '@/components/CardPager'
-import { uniqueEvidenceById } from '@/components/verify/EvidenceCitation'
-import ReasoningTrace, { type ReasoningStep } from '@/components/verify/ReasoningTrace'
+import { type ReasoningStep } from '@/components/verify/ReasoningTrace'
 import { mergeTraceStep } from '@/components/verify/liveVerification.mjs'
-import VerdictBlock from '@/components/verify/VerdictBlock'
-import EvidenceStrength from '@/components/verify/EvidenceStrength'
-import ClaimOrigin from '@/components/verify/ClaimOrigin'
 import SharePosterPreview from '@/components/share/SharePosterPreview'
-import StateBlock from '@/components/StateBlock'
 import ProfileCard from '@/components/single/ProfileCard'
 import OverviewCard from '@/components/single/OverviewCard'
-import AuthorityDiagnosisCard from '@/components/single/AuthorityDiagnosisCard'
 import ConfrontationCard from '@/components/single/ConfrontationCard'
 import SummaryCard from '@/components/single/SummaryCard'
 import ActionAdviceCard from '@/components/single/ActionAdviceCard'
 import FollowupCard from '@/components/single/FollowupCard'
 
 import {
-  ActionPrinciples,
-  ActionSectionMarker,
-  ClaimIcon,
-  ExpandableHighlight,
-  LoadingDots,
-  SIGNAL_STYLES,
-  SINGLE_ACTION_TONES,
-  SINGLE_API_BASE,
-  STAR_PATH,
-  VerdictStamp,
-  claimGroupsLabel,
-  closestFrame,
-  firstTime,
   formatFrameTime,
   isInteractiveTarget,
-  overviewSignalClass,
-  parseVideoTime,
-  proxiedImg,
-  resolvedClaimIcon,
-  signalClass,
-  stampTone,
-  summaryVerdictTone,
-  videoTimeUrl,
   type DrawerData,
-  type FollowupMessage,
   type VerifyState,
-  type VerifyStatus,
   type VisualImage,
 } from '@/components/single/shared'
 
@@ -73,7 +40,6 @@ interface SingleResultPageProps {
   topic: string
   onBack: () => void
   onVerifyClaim: (claim: Claim, index: number, onStep?: (step: ReasoningStep) => void, onResult?: (result: VerifyResult) => void) => Promise<VerifyResult>
-  onReverifyClaim: (claim: Claim, index: number, onStep?: (step: ReasoningStep) => void) => Promise<VerifyResult>
 }
 
 type CardDescriptor =
@@ -83,10 +49,9 @@ type CardDescriptor =
   | { kind: 'summary' }
   | { kind: 'followup' }
 
-export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, onReverifyClaim }: SingleResultPageProps) {
+export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }: SingleResultPageProps) {
   const initialStates = () => data.claims.map<VerifyState>(() => ({ status: 'pending' }))
   const [verifyStates, setVerifyStates] = useState<VerifyState[]>(initialStates)
-  const [freshVerifyStates, setFreshVerifyStates] = useState<VerifyState[]>(initialStates)
   const [cardIndex, setCardIndex] = useState(0)
   const [drawer, setDrawer] = useState<DrawerData | null>(null)
   const [visualImage, setVisualImage] = useState<VisualImage | null>(null)
@@ -102,10 +67,8 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
   const [sharePayload, setSharePayload] = useState<ShareSummaryRequest | null>(null)
   const [diagnosticIndex, setDiagnosticIndex] = useState<number | null>(null)
   const [diagnosticExitDirection, setDiagnosticExitDirection] = useState<-1 | 1 | null>(null)
-  // 打开诊断时该说法是否还在实时核验：只有实时核验才逐字揭示结论；已核验的静态直出。
+  // 打开诊断时该说法是否由这次点击触发核验：是则逐字揭示结论；已核验过的静态直出。
   const [diagnosticLiveReveal, setDiagnosticLiveReveal] = useState(false)
-  // Option B：后台已核验，但说法全景默认显示「尚未核验」；用户点开看过实时过程的说法才亮结论。
-  const [revealedClaims, setRevealedClaims] = useState<boolean[]>(() => data.claims.map(() => false))
   const diagOverlayRef = useRef<HTMLDivElement | null>(null)
   const diagStartXRef = useRef(0)
   const diagStartYRef = useRef(0)
@@ -119,12 +82,12 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
 
   const mountedRef = useRef(false)
   const statesRef = useRef<VerifyState[]>(initialStates())
-  const freshStatesRef = useRef<VerifyState[]>(initialStates())
-  const freshRunPromisesRef = useRef<Map<number, Promise<VerifyResult>>>(new Map())
-  const freshPromotedRef = useRef<boolean[]>(data.claims.map(() => false))
+  const runPromisesRef = useRef<Map<number, Promise<VerifyResult>>>(new Map())
   const singleActionsRef = useRef<SingleActionAdvice[]>([])
   const actionsRefreshPromiseRef = useRef<Promise<SingleActionAdvice[]> | null>(null)
+  // 已生成过行动建议后又有新说法核验完成 → 建议需要按最新核验结果重算
   const derivedRefreshNeededRef = useRef(false)
+  const actionsRequestedRef = useRef(false)
   const frontRef = useRef<HTMLDivElement | null>(null)
   const behindRef = useRef<HTMLDivElement | null>(null)
   const dragDirRef = useRef<-1 | 1 | null>(null)
@@ -151,10 +114,10 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
     setShareStatus('generating')
     setShareError('')
     try {
-      await Promise.allSettled([...freshRunPromisesRef.current.values()])
-      if (actionsRefreshPromiseRef.current) await actionsRefreshPromiseRef.current
+      await Promise.allSettled([...runPromisesRef.current.values()])
+      if (actionsRefreshPromiseRef.current) await actionsRefreshPromiseRef.current.catch(() => undefined)
       if (derivedRefreshNeededRef.current || singleActionsRef.current.length === 0) {
-        await queueActionRefresh(statesRef.current, true)
+        await queueActionRefresh(statesRef.current, true).catch(() => undefined)
       }
       const source: ShareSourceData = {
         reference: data.reference,
@@ -178,6 +141,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(posterData),
       })
+      if (response.status === 429) throw new Error('当前生成分享图的人较多，请稍后再试。')
       if (!response.ok) throw new Error('分享长图生成失败，请稍后重试。')
       const blob = await response.blob()
       if (!blob.type.includes('image/png') || blob.size === 0) throw new Error('分享长图内容异常，请重试。')
@@ -201,115 +165,74 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
     void generateSharePoster()
   }
 
+  function invalidateSharePoster() {
+    setShareBlob(null)
+    setSharePayload(null)
+    setShareStatus('idle')
+    setShareError('')
+  }
+
   function updateVerifyState(index: number, next: VerifyState) {
     statesRef.current = statesRef.current.map((state, stateIndex) => stateIndex === index ? next : state)
     if (mountedRef.current) setVerifyStates(statesRef.current)
   }
 
-  function updateFreshVerifyState(index: number, next: VerifyState) {
-    freshStatesRef.current = freshStatesRef.current.map((state, stateIndex) => stateIndex === index ? next : state)
-    if (mountedRef.current) setFreshVerifyStates(freshStatesRef.current)
-  }
-
-  function promoteFreshResult(index: number, result: VerifyResult, streamSteps: ReasoningStep[]) {
-    freshPromotedRef.current[index] = true
-    updateFreshVerifyState(index, { status: 'done', result, streamSteps })
-    const nextStates = statesRef.current.map((state, stateIndex) => stateIndex === index
-      ? { status: 'done' as const, result, streamSteps }
-      : state)
-    statesRef.current = nextStates
-    if (mountedRef.current) setVerifyStates(nextStates)
-    setRevealedClaims((previous) => previous.map((value, claimIndex) => claimIndex === index ? true : value))
-    derivedRefreshNeededRef.current = true
-    setShareBlob(null)
-    setSharePayload(null)
-    setShareStatus('idle')
-    setShareError('')
-    void queueActionRefresh(nextStates, true).catch(() => undefined)
-  }
-
-  function runFreshClaim(index: number): Promise<VerifyResult> {
-    const existing = freshRunPromisesRef.current.get(index)
+  // 按需核验：只有用户点开某条说法（或主动「一键核验全部」）才发起请求。
+  // 同一条说法进行中的请求会被复用，不会重复调用模型。
+  function runClaim(index: number): Promise<VerifyResult> | undefined {
+    const existing = runPromisesRef.current.get(index)
     if (existing) return existing
     const claim = data.claims[index]
-    if (!claim) return Promise.reject(new Error('这条说法不存在'))
+    const status = statesRef.current[index]?.status
+    if (!claim || status === 'loading' || status === 'done') return undefined
 
     // 从点击起就让旧海报失效；分享若在核验中触发，会进入等待态而不是展示旧图。
-    setShareBlob(null)
-    setSharePayload(null)
-    setShareStatus('idle')
-    setShareError('')
-    updateFreshVerifyState(index, { status: 'loading', streamSteps: [] })
-    const request = onReverifyClaim(claim, index, (step) => {
-      const current = freshStatesRef.current[index] || { status: 'loading', streamSteps: [] }
-      updateFreshVerifyState(index, {
-        ...current,
-        status: 'loading',
-        streamSteps: mergeTraceStep(current.streamSteps || [], step),
-      })
-    }).then((result) => {
-      const steps = freshStatesRef.current[index]?.streamSteps || []
-      promoteFreshResult(index, result, steps)
-      return result
-    }).catch((error) => {
-      const current = freshStatesRef.current[index]
-      updateFreshVerifyState(index, { ...current, status: 'error' })
-      throw error
-    }).finally(() => {
-      freshRunPromisesRef.current.delete(index)
-    })
-    freshRunPromisesRef.current.set(index, request)
-    return request
-  }
-
-  function runClaim(index: number) {
-    const claim = data.claims[index]
-    if (!claim || !mountedRef.current || statesRef.current[index]?.status === 'loading' || statesRef.current[index]?.status === 'done') return
+    invalidateSharePoster()
     updateVerifyState(index, { status: 'loading', streamSteps: [] })
-    void Promise.resolve(onVerifyClaim(claim, index, (step) => {
-      if (freshPromotedRef.current[index]) return
+    const request = onVerifyClaim(claim, index, (step) => {
       const current = statesRef.current[index]
-      updateVerifyState(index, { ...current, status: 'loading', streamSteps: [...(current.streamSteps || []), step] })
+      updateVerifyState(index, { ...current, status: 'loading', streamSteps: mergeTraceStep(current?.streamSteps || [], step) })
     }, (result) => {
-      if (freshPromotedRef.current[index]) return
+      // 结论先到、说法溯源后到：先亮结论，不必等溯源
       const current = statesRef.current[index]
       updateVerifyState(index, { ...current, status: 'done', result })
-    }))
-      .then((result) => {
-        if (freshPromotedRef.current[index]) return
-        const current = statesRef.current[index]
-        updateVerifyState(index, { ...current, status: 'done', result })
-      })
-      .catch(() => { if (!freshPromotedRef.current[index]) updateVerifyState(index, { status: 'error' }) })
-      .finally(() => undefined)
+    }).then((result) => {
+      const current = statesRef.current[index]
+      updateVerifyState(index, { ...current, status: 'done', result })
+      if (actionsRequestedRef.current) derivedRefreshNeededRef.current = true
+      return result
+    }).catch((error) => {
+      const current = statesRef.current[index]
+      updateVerifyState(index, { ...current, status: 'error' })
+      throw error
+    }).finally(() => {
+      runPromisesRef.current.delete(index)
+    })
+    runPromisesRef.current.set(index, request)
+    return request
   }
 
   useEffect(() => {
     mountedRef.current = true
-    // 进页即自动核验全部说法：避坑总结/行动建议无需用户逐条点选就能呈现完整内容。
-    // 样例数据走预置结果瞬时返回；真实链接会一次触发全部核验。
-    data.claims.forEach((_, index) => {
-      if (statesRef.current[index]?.status === 'pending') runClaim(index)
-    })
     return () => {
       mountedRef.current = false
       if (diagnosticExitTimerRef.current !== null) window.clearTimeout(diagnosticExitTimerRef.current)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function retryClaim(index: number) {
     if (statesRef.current[index]?.status !== 'error') return
     updateVerifyState(index, { status: 'pending' })
-    runClaim(index)
+    void runClaim(index)?.catch(() => undefined)
   }
 
-  // 用户在行动建议/避坑总结里主动选择「核验全部」时用。按需核验仍是默认，
+  // 用户在行动建议里主动选择「核验全部」时用。按需核验仍是默认，
   // 这只是把「被迫核验」变成「一键自愿」——健康建议必须有据，前提不放宽。
   function verifyAllClaims() {
     data.claims.forEach((_, index) => {
       const status = statesRef.current[index]?.status
-      if (status === 'pending' || status === 'error') runClaim(index)
+      if (status === 'error') updateVerifyState(index, { status: 'pending' })
+      if (status === 'pending' || status === 'error') void runClaim(index)?.catch(() => undefined)
     })
   }
 
@@ -321,16 +244,18 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
 
   function openClaimFromOverview(claimIndex: number) {
     overviewScrollTopRef.current = overviewScrollRef.current?.scrollTop || 0
-    // 首次打开真实重跑流式核验；成功后该说法改为静态直出最新结果。
-    const shouldRunFresh = !revealedClaims[claimIndex]
-    setDiagnosticLiveReveal(shouldRunFresh)
+    // 尚未核验的说法：这次点击触发真实核验，诊断页实时展示过程并逐字揭示结论。
+    const status = statesRef.current[claimIndex]?.status
+    const shouldRun = status === 'pending' || status === 'error'
+    setDiagnosticLiveReveal(shouldRun || status === 'loading')
     setDiagnosticExitDirection(null)
     diagDraggingRef.current = false
     diagAnimatingRef.current = false
     diagMoveXRef.current = 0
     diagAxisLockRef.current = null
     setDiagnosticIndex(claimIndex)
-    if (shouldRunFresh) void runFreshClaim(claimIndex).catch(() => undefined)
+    if (status === 'error') updateVerifyState(claimIndex, { status: 'pending' })
+    if (shouldRun) void runClaim(claimIndex)?.catch(() => undefined)
   }
 
   function closeDiagnostic(direction: -1 | 1 = 1) {
@@ -414,7 +339,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
   function queueActionRefresh(statesSnapshot: VerifyState[] = statesRef.current, force = false): Promise<SingleActionAdvice[]> {
     const existing = actionsRefreshPromiseRef.current
     if (!force && existing) return existing
-    if (!force && actionsRequested && !derivedRefreshNeededRef.current) return Promise.resolve(singleActionsRef.current)
+    if (!force && actionsRequestedRef.current && !derivedRefreshNeededRef.current) return Promise.resolve(singleActionsRef.current)
 
     const verifiedClaims = data.claims.flatMap((claim, index) => {
       const result = statesSnapshot[index]?.result
@@ -433,7 +358,9 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
 
     setActionsLoading(true)
     setActionsRequested(true)
+    actionsRequestedRef.current = true
     setActionsError(false)
+    derivedRefreshNeededRef.current = false
     const waitForPrevious = existing ? existing.catch(() => singleActionsRef.current) : Promise.resolve(singleActionsRef.current)
     const task = waitForPrevious.then(async () => {
       const result = await buildSingleActions({ reference: data.reference, topic: topic || data.topic, claims: verifiedClaims })
@@ -441,11 +368,10 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
       if (actionsRefreshPromiseRef.current === task) {
         singleActionsRef.current = nextActions
         setSingleActions(nextActions)
-        derivedRefreshNeededRef.current = false
       }
       return nextActions
     }).catch((error) => {
-      setActionsError(true)
+      if (actionsRefreshPromiseRef.current === task) setActionsError(true)
       throw error
     }).finally(() => {
       if (actionsRefreshPromiseRef.current === task) {
@@ -465,16 +391,20 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
     }
   }
 
-  // 提前生成：后台核验一settled就开始生成行动建议，不等用户翻到第4张卡才触发，
-  // 这样翻到时大概率已经好了，减少「正在生成…」的等待。
+  // 行动建议按需生成：只在用户翻到「避坑总结 / 行动建议」且没有说法正在核验时才调用，
+  // 之后若又核验了新说法，再翻过来时按最新结果重算一次。
+  const currentKind = cards[cardIndex]?.kind
   useEffect(() => {
-    const settled = verifyStates.length > 0 && verifyStates.every((s) => s.status === 'done' || s.status === 'error')
+    if (currentKind !== 'actions' && currentKind !== 'summary') return
+    if (actionsLoading || actionsError) return
+    const anyLoading = verifyStates.some((s) => s.status === 'loading')
     const anyDone = verifyStates.some((s) => s.status === 'done' && s.result)
-    if (settled && anyDone && !actionsRequested && !actionsLoading && singleActions.length === 0) {
-      void generateActions()
+    if (anyLoading || !anyDone) return
+    if (!actionsRequested || derivedRefreshNeededRef.current) {
+      void queueActionRefresh(statesRef.current, true).catch(() => undefined)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [verifyStates, actionsRequested, actionsLoading, singleActions.length])
+  }, [currentKind, verifyStates, actionsRequested, actionsLoading, actionsError])
 
   const BEHIND_BASE = 'scale(0.94) translateY(12px)'
 
@@ -601,7 +531,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
         visualVariant="dual"
       >
         {card.kind === 'profile' && <ProfileCard data={data} onOpenOverview={() => goToCard(1)} />}
-        {card.kind === 'overview' && <div ref={overviewScrollRef} className="h-full overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"><OverviewCard data={data} states={verifyStates} revealed={revealedClaims} onOpenClaim={openClaimFromOverview} /></div>}
+        {card.kind === 'overview' && <div ref={overviewScrollRef} className="h-full overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"><OverviewCard data={data} states={verifyStates} onOpenClaim={openClaimFromOverview} /></div>}
         {card.kind === 'actions' && <ActionAdviceCard actions={singleActions} claims={data.claims} states={verifyStates} loading={actionsLoading} requested={actionsRequested} error={actionsError} onGenerate={() => void generateActions()} onVerifyAll={verifyAllClaims} onEvidence={(evidence) => setDrawer({ evidence })} />}
         {card.kind === 'summary' && <SummaryCard claims={data.claims} states={verifyStates} actions={singleActions} actionsLoading={actionsLoading} shareReady={shareReady} shareBusy={shareStatus === 'generating'} onShare={openSharePoster} />}
         {card.kind === 'followup' && <FollowupCard data={data} topic={topic} claims={data.claims} states={verifyStates} />}
@@ -652,18 +582,6 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
         <CardPager count={totalCards} activeIndex={cardIndex} labels={cards.map((card) => card.kind)} onSelect={setCardIndex} />
       </div>
 
-      <style jsx>{`
-        @keyframes card-slide-from-right {
-          from { opacity: 0.45; transform: translateX(28px); }
-          to { opacity: 1; transform: translateX(0); }
-        }
-        @keyframes card-slide-from-left {
-          from { opacity: 0.45; transform: translateX(-28px); }
-          to { opacity: 1; transform: translateX(0); }
-        }
-        .card-slide-from-right { animation: card-slide-from-right 220ms ease-out; }
-        .card-slide-from-left { animation: card-slide-from-left 220ms ease-out; }
-      `}</style>
 
       <SharePosterPreview
         open={shareOpen}
@@ -765,11 +683,9 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, o
               claimCount={data.claims.length}
               claimIndex={diagnosticIndex}
               videoUrl={data.reference.url}
-              state={(diagnosticLiveReveal ? freshVerifyStates[diagnosticIndex] : verifyStates[diagnosticIndex]) || { status: 'pending' }}
+              state={verifyStates[diagnosticIndex] || { status: 'pending' }}
               keyframes={data.keyframes}
-              onRetry={() => diagnosticLiveReveal
-                ? void runFreshClaim(diagnosticIndex).catch(() => undefined)
-                : retryClaim(diagnosticIndex)}
+              onRetry={() => { setDiagnosticLiveReveal(true); retryClaim(diagnosticIndex) }}
               onEvidence={(evidence) => setDrawer({ evidence })}
               onOpenImage={(frame) => frame.image && setVisualImage({ image: frame.image, screenText: frame.screen_text, time: frame.time })}
               animate={diagnosticLiveReveal}

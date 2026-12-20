@@ -49,6 +49,13 @@ try:
 except ImportError:
     from backend.douyin_links import extract_douyin_video_url
 
+try:
+    from ttl_cache import TTLCache
+    from rate_limit import RateLimitMiddleware
+except ImportError:
+    from backend.ttl_cache import TTLCache
+    from backend.rate_limit import RateLimitMiddleware
+
 load_dotenv()
 
 TIKHUB_TOKEN = os.getenv("TIKHUB_TOKEN", "")
@@ -83,16 +90,20 @@ KEYFRAME_GRAB_RETRIES = int(os.getenv("KEYFRAME_GRAB_RETRIES", "1"))
 KEYFRAME_OCR_FALLBACK = os.getenv("KEYFRAME_OCR_FALLBACK", "0") in ("1", "true", "True")
 MAX_KEYFRAMES = KEYFRAME_MAX
 
-PRESETS_DIR = os.path.join(os.path.dirname(__file__), "presets")
 
-app = FastAPI(title="观点地图 API")
+app = FastAPI(title="FitProof API")
+# 允许哪些前端域名调用：部署时在 .env 设 ALLOWED_ORIGINS=http://你的IP,https://你的域名（逗号分隔）。
+# 不设时放开给所有来源（本地开发方便）；前端不用 cookie，所以不开 allow_credentials。
+_allowed_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()] or ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+# 限流放在 CORS 之后添加 → 在外层先执行；被限流的请求不会进到任何模型调用
+app.add_middleware(RateLimitMiddleware)
 
 # 知识库目录接口独立在 knowledge.py，这里只挂载
 from knowledge import router as knowledge_router  # noqa: E402
@@ -196,9 +207,6 @@ def llm_chat(
 # ---------------------------------------------------------------------------
 # Request models
 # ---------------------------------------------------------------------------
-class AnalyzeRequest(BaseModel):
-    links: list[str]
-    topic: str = ""
 
 
 class AnalyzeSingleRequest(BaseModel):
@@ -227,12 +235,6 @@ class BuildSingleActionsRequest(BaseModel):
 class ChatMessage(BaseModel):
     role: str
     content: str
-
-
-class FollowupRequest(BaseModel):
-    analysis: dict
-    question: str
-    history: list[ChatMessage] = []
 
 
 class FollowupSingleRequest(BaseModel):
@@ -1252,76 +1254,6 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
 ANALYSIS_FIELDS = ["one_line_summary", "consensus", "conflicts", "recommendations", "references"]
 
 
-def build_analysis_prompt(topic: str, videos: list[dict]) -> str:
-    blocks = []
-    for v in videos:
-        timeline = build_media_timeline(v.get("segments"), v.get("keyframes"))
-        block = (
-            f"视频{v['id']}（{v['author']}，标题：{v['title']}）\n"
-            f"整体内容：{v['clean_text']}\n"
-            f"按时间轴交错的转写与画面（画面是音频未必读出的补充，请一并参考；用于标注出处时间 time）：\n{timeline}"
-        )
-        blocks.append(block)
-    content = "\n\n".join(blocks)
-    return f"""你是一个严谨的运动健康领域信息分析师，面向健身/运动人群。
-以下是 {len(videos)} 条关于「{topic}」的视频内容。这些视频可能来自营销号，存在互相矛盾、夸大甚至错误的说法。
-你的任务不是简单总结，而是：把分散甚至互相冲突的视频，重构成用户能判断的观点地图，并依据**主流运动医学/营养学证据**指出哪些说法可信、哪些可能有误。
-
-【视频内容】
-{content}
-
-请完成：
-1. 提取核心主张，找出共识、分歧、按情境给出可执行建议（建议要有明确边界条件，不空泛）。
-2. 【视频出处 video_refs】每条共识/分歧立场/建议/可能错误，都要标注它来自哪条视频、以及在该视频的**大致时间**（用上面带时间戳的逐句转写来定位，格式 "分:秒"，如 "1:23"）。
-   video_refs 是数组，元素形如 {{"id": 视频号, "time": "1:23"}}。这是“某句话来自视频几分几秒”的依据，不要写成参考文献。
-3. 【可能不准确的说法 misleading】对照主流运动医学/营养学证据，挑出视频里与权威共识相悖或被夸大的说法，给出更准确的说法。
-4. 【权威背书 authorities】**仅在纠正错误、或给出“主流证据”判断时**，列出支撑你的权威来源（如 ACSM 美国运动医学会指南、ISSN 国际运动营养学会立场声明、WHO 身体活动指南、权威期刊系统综述等）。
-   要求：只引用你高度确信真实存在的权威机构/指南/立场声明，**宁可笼统也不要编造具体论文标题、年份或 DOI**。把它们列在 authorities，并在相应条目用 authority_ids 引用其 id（如 ["A1"]）。普通的视频观点**不需要** authority_ids。
-5. 如果某条目主要依据了上面的「画面文字」（音频没说、只在画面出现），加 "screen_evidence"，格式："视频{{n}} {{时间}} 画面：{{识别到的关键文字}}"。没用到就不加。
-N. recommendations 中的 steps 是这条建议的具体操作步骤，必须按实际时间或操作先后顺序排列，最多 3 条；每条 text 只写动作核心（≤8字），不要写成完整句子。正确示例："先补水" / "40分钟慢跑" / "运动后进食"；错误示例："起床后喝一杯水或黑咖啡"。如果一条建议超过 3 步，合并成最关键的 3 步；不足以支撑步骤时输出空数组 []，绝对不要为了填满而编造。steps 的每项必须给 icon，且 icon 只能从下列标签中选择，务必挑与该步骤动作最贴切的那个，不要一律填 general：water（喝水）、food（进食）、fruit（水果/加餐）、pill（服药）、run（跑步）、walk（快走）、bike（骑行）、stretch（拉伸）、rest（休息）、sleep（睡觉）、time（计时/控制时长）、measure（测量监测）、carry（随身携带）、check（检查/咨询医生）、shower（洗澡/冲洗）、hairdryer（吹干/保持干燥）、tub（泡澡）、bandage（护理伤口/包扎）、thermometer（测体温）、hospital（就医）、doctor（咨询医生）、home（居家）、stop（避免/停止某行为）、general（实在无对应时才用）。icon 表示这一步在做什么，尽量精确匹配动作语义。
-N+1. recommendations 中的 methods 是这条建议**推荐的具体做法/方式**，每项必须为 {{"text": "方式名称", "icon": "动作标签"}}，每条 text 2~6 字（如"快走"、"慢跑"、"血糖监测"），icon 必须复用上面的 STEP_ICONS 白名单。只有当话题本身存在可选做法时才填；像"要不要吃某种食物"这类没有"方式"可言的话题，一律输出空数组 []。
-N+2. recommendations 中的 tier 表示这条建议对该人群的适用程度，**只能二选一**：
-   - "适用参考"：该人群按此执行风险低，属于常规可参考的做法。
-   - "谨慎理解"：该人群存在健康风险、需先咨询专业人员、或证据不足以放心推荐。
-   有慢病、孕产、儿童、用药等风险因素的人群建议，通常应为"谨慎理解"。拿不准时填"谨慎理解"。
-
-严格按以下 JSON 输出，不输出任何其他内容（authority_ids / screen_evidence 为可选，仅在确有依据时出现）：
-{{
-  "one_line_summary": "一句话总结整体判断，体现共识、分歧或适用边界",
-  "consensus": [ {{ "point": "共识观点", "video_refs": [{{"id":1,"time":"1:23"}},{{"id":2,"time":"0:40"}}], "screen_evidence": "视频2 1:21 画面：……" }} ],
-  "conflicts": [ {{
-      "topic": "争议点标题",
-      "pro": {{ "argument": "支持方观点和理由", "video_refs": [{{"id":1,"time":"0:30"}}] }},
-      "con": {{ "argument": "反对方观点和理由", "video_refs": [{{"id":2,"time":"2:10"}}] }},
-      "evidence_note": "主流证据更支持哪一方，一句话说明",
-      "authority_ids": ["A1"]
-  }} ],
-  "recommendations": [ {{
-      "condition": "如果你是 XX 情况",
-      "advice": "具体可执行建议，有明确边界条件",
-      "steps": [{{"text": "按先后排列的动作核心（≤8字）", "icon": "water"}}],
-      "methods": [{{"text": "推荐方式（2~6字）", "icon": "walk"}}],
-      "tier": "适用参考 或 谨慎理解",
-      "cautions": ["需要注意的边界条件或身体反应，每条不超过20字"],
-      "video_refs": [{{"id":1,"time":"1:05"}}],
-      "authority_ids": ["A2"]
-  }} ],
-  "misleading": [ {{
-      "claim": "视频中可能不准确或被夸大的说法",
-      "video_refs": [{{"id":1,"time":"0:50"}}],
-      "correction": "更准确的说法（依据主流证据）",
-      "authority_ids": ["A1"]
-  }} ],
-  "authorities": [ {{
-      "id": "A1", "name": "权威机构/指南/立场声明名称（真实存在）", "note": "它支持的结论一句话"
-  }} ],
-  "references": [ {{
-      "id": 1, "author": "作者名", "title": "视频标题",
-      "claim": "该视频核心主张一句话", "url": "原链接"
-  }} ]
-}}"""
-
-
 def parse_json_loose(text: str) -> dict | None:
     text = text.strip()
     if text.startswith("```"):
@@ -1353,54 +1285,6 @@ SINGLE_ACTION_ICONS = STEP_ICONS | {
     "stop", "thermometer", "hospital", "elliptical", "firstAid",
     "glucose", "jog", "snack", "toast",
 }
-
-
-def normalize_recommendations(items: Any) -> list[dict]:
-    """Keep model-provided recommendation structure safe without deriving new content."""
-    if not isinstance(items, list):
-        return []
-
-    def clean_list(value: Any) -> list[str]:
-        if not isinstance(value, list):
-            return []
-        return [text for text in (str(item).strip() for item in value) if text][:4]
-
-    def clean_steps(value: Any, limit: int = 3) -> list[dict[str, str]]:
-        """Accept legacy strings while keeping new step icons in a safe whitelist."""
-        if not isinstance(value, list):
-            return []
-        cleaned: list[dict[str, str]] = []
-        for item in value:
-            if isinstance(item, str):
-                text = item.strip()
-                icon = "general"
-            elif isinstance(item, dict):
-                text = str(item.get("text") or "").strip()
-                icon = str(item.get("icon") or "").strip()
-                if icon not in STEP_ICONS:
-                    icon = "general"
-            else:
-                continue
-            if text:
-                cleaned.append({"text": text, "icon": icon})
-            if len(cleaned) == limit:
-                break
-        return cleaned
-
-    normalized: list[dict] = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        copy = dict(item)
-        copy["steps"] = clean_steps(item.get("steps"))
-        copy["methods"] = clean_steps(item.get("methods"), limit=4)
-        copy["cautions"] = clean_list(item.get("cautions"))
-        # tier 决定卡片配色，必须是受约束取值。模型给了别的词就回落到更保守的一档，
-        # 宁可显示「谨慎理解」，也不要把有风险的人群标成「适用参考」。
-        tier = str(item.get("tier") or "").strip()
-        copy["tier"] = tier if tier in RECOMMENDATION_TIERS else "谨慎理解"
-        normalized.append(copy)
-    return normalized
 
 
 def normalize_single_actions(items: Any) -> list[dict]:
@@ -1450,43 +1334,6 @@ def normalize_single_actions(items: Any) -> list[dict]:
         if len(normalized) == 3:
             break
     return normalized
-
-
-def run_analysis(topic: str, videos: list[dict]) -> dict:
-    prompt = build_analysis_prompt(topic, videos)
-    raw = llm_chat(prompt, json_mode=True)
-    data = parse_json_loose(raw)
-
-    if data is None or not all(k in data for k in ANALYSIS_FIELDS):
-        repair_prompt = (
-            "下面的内容应该是一个合法 JSON，但格式有误。请只输出修复后的合法 JSON，"
-            "保持原有数据，不要添加说明：\n\n" + raw
-        )
-        raw2 = llm_chat(repair_prompt, json_mode=True)
-        data = parse_json_loose(raw2)
-
-    if data is None or not all(k in data for k in ANALYSIS_FIELDS):
-        raise HTTPException(status_code=500, detail="AI 返回的分析结果格式无效")
-
-    data["recommendations"] = normalize_recommendations(data.get("recommendations"))
-
-    # 用真实提取到的视频信息回填 references，保证可溯源
-    if videos:
-        data["references"] = [
-            {
-                "id": v["id"],
-                "author": v["author"],
-                "title": v["title"],
-                "claim": next(
-                    (r.get("claim", "") for r in data.get("references", [])
-                     if r.get("id") == v["id"]),
-                    "",
-                ),
-                "url": v["url"],
-            }
-            for v in videos
-        ]
-    return data
 
 
 # ---------------------------------------------------------------------------
@@ -1806,6 +1653,23 @@ def parse_verify_result(raw: str, evidence: list[dict]) -> dict:
     return data
 
 
+# 同一句说法短时间内被重复核验很常见（热门谣言、用户反复点开），直接复用结果。
+# VERIFY_CACHE_TTL=0 可关闭（例如调 prompt 时想每次都真实调用模型）。
+VERIFY_CACHE = TTLCache(
+    max_items=int(os.getenv("VERIFY_CACHE_MAX", "500")),
+    ttl_seconds=float(os.getenv("VERIFY_CACHE_TTL", str(24 * 3600))),
+)
+CLAIM_ORIGIN_CACHE = TTLCache(max_items=VERIFY_CACHE.max_items, ttl_seconds=VERIFY_CACHE.ttl_seconds)
+
+
+def _normalize_claim_key(text: str) -> str:
+    return re.sub(r"\s+", "", str(text or "")).strip("。！？!?.，, ")
+
+
+def verify_cache_key(claim: str, topic: str, top_k: int) -> tuple:
+    return (_normalize_claim_key(claim), str(topic or "").strip(), int(top_k))
+
+
 def should_generate_claim_origin(result: dict) -> bool:
     verdict = str(result.get("verdict") or "").strip()
     risk_level = str(result.get("risk_level") or "").strip()
@@ -1827,6 +1691,17 @@ def parse_claim_origin(data: Any) -> dict | None:
 
 
 def generate_claim_origin(claim: str, verdict: str, correction: str) -> dict | None:
+    cache_key = (_normalize_claim_key(claim), verdict, correction)
+    cached = CLAIM_ORIGIN_CACHE.get(cache_key)
+    if cached is not None:
+        return cached or None
+    origin = _generate_claim_origin_uncached(claim, verdict, correction)
+    # 「没把握 → 不输出」也是有效结论，缓存成空字典，避免反复重试同一句
+    CLAIM_ORIGIN_CACHE.set(cache_key, origin or {})
+    return origin
+
+
+def _generate_claim_origin_uncached(claim: str, verdict: str, correction: str) -> dict | None:
     prompt = f"""你是健康短视频谬误的说法溯源助手。仅从一般常识角度，解释一个不准确说法可能为何流传；这不是权威依据，不能当作事实或引用。
 
 【待解释说法】
@@ -1866,6 +1741,33 @@ def verify_single_claim(
     top_k: int = 5,
     on_event=None,
     include_claim_origin: bool = True,
+) -> dict:
+    cache_key = verify_cache_key(claim, topic, top_k)
+    cached = VERIFY_CACHE.get(cache_key)
+    if cached is not None:
+        cache_event = {"step": "verify_cache_hit", "label": "这条说法近期已核验过，直接复用核验结果", "tone": "ok"}
+        summary = next((e for e in cached.get("trace", []) if e.get("step") == "evidence_summary"), None)
+        if on_event:
+            on_event(cache_event)
+            if summary:
+                on_event(summary)
+        cached["video_refs"] = video_refs or []
+        cached["trace"] = [cache_event, *cached.get("trace", [])]
+        if include_claim_origin and cached.get("claim_origin") is None and should_generate_claim_origin(cached):
+            cached["claim_origin"] = generate_claim_origin(claim, str(cached.get("verdict") or ""), str(cached.get("correction") or ""))
+        return cached
+    data = _verify_single_claim_uncached(claim, topic, video_refs, top_k, on_event, include_claim_origin)
+    VERIFY_CACHE.set(cache_key, data)
+    return data
+
+
+def _verify_single_claim_uncached(
+    claim: str,
+    topic: str,
+    video_refs: list[dict] | None,
+    top_k: int,
+    on_event,
+    include_claim_origin: bool,
 ) -> dict:
     evidence, evidence_status, evidence_tier, trace = search_evidence_for_claim(claim, topic=topic, top_k=top_k, on_event=on_event)
     entries, _ = evidence_store.get_store()._ensure_index()
@@ -2017,74 +1919,19 @@ def health():
     return {"ok": True}
 
 
-@app.get("/api/preset/{preset_id}")
-def get_preset(preset_id: str):
-    if preset_id not in {"1", "2", "3", "5"}:
-        raise HTTPException(status_code=404, detail="预置话题不存在")
-    path = os.path.join(PRESETS_DIR, f"{preset_id}.json")
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="预置数据文件不存在")
-    except Exception:
-        raise HTTPException(status_code=500, detail="读取预置数据失败")
-
-
-@app.post("/api/analyze")
-async def analyze(req: AnalyzeRequest):
-    if not (2 <= len(req.links) <= 5):
-        raise HTTPException(status_code=400, detail="请提供 2-5 条链接")
-
-    async def safe_extract(idx: int, link: str):
-        try:
-            return await asyncio.to_thread(extract_one_video, idx, link)
-        except Exception as e:
-            print(f"[analyze] 视频 {idx} 提取失败: {e}")
-            traceback.print_exc()
-            return None
-
-    results = await asyncio.gather(
-        *[safe_extract(i + 1, link) for i, link in enumerate(req.links)]
-    )
-    videos = [v for v in results if v and v.get("clean_text")]
-
-    # 重新编号，保证 sources 连续
-    for new_id, v in enumerate(videos, start=1):
-        v["id"] = new_id
-
-    if not videos:
-        raise HTTPException(
-            status_code=502,
-            detail="所有视频内容提取失败，请改用预置话题体验完整流程",
-        )
-
-    try:
-        analysis = await asyncio.to_thread(run_analysis, req.topic or "该话题", videos)
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[analyze] 分析失败: {e}")
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail="AI 分析失败，请重试或使用预置话题")
-
-    # 附带每条视频提取到的关键帧（含画面文字），供前端展示「AI 看了画面」的创新点
-    analysis["keyframes"] = [
-        {
-            "video_id": v["id"],
-            "author": v["author"],
-            "title": v["title"],
-            "frames": v.get("keyframes") or [],
-        }
-        for v in videos
-        if v.get("keyframes")
-    ]
-    return analysis
-
-
 # 抖音/字节系图片 CDN 域名白名单：只代理这些来源，避免被当成任意 URL 代理(SSRF)
-_IMG_PROXY_HOST_TAGS = ("douyinpic", "douyinvod", "byteimg", "pstatp", "bytedance",
-                        "douyin", "amemv", "bytecdn", "ixigua", "snssdk", "ibyteimg", "byteacctimg")
+# 只允许这些域名本身及其子域名（按后缀匹配）。以前用「域名里包含 douyin」判断，
+# douyin.任意网站.com 也能通过，等于给所有人开了一个免费代理。
+_IMG_PROXY_HOST_SUFFIXES = (
+    "douyinpic.com", "douyinvod.com", "douyinstatic.com", "douyincdn.com", "douyin.com", "iesdouyin.com",
+    "byteimg.com", "ibyteimg.com", "byteacctimg.com", "bytecdn.cn", "bytedance.com", "pstatp.com",
+    "amemv.com", "ixigua.com", "snssdk.com", "zjcdn.com",
+)
+
+
+def is_allowed_image_host(host: str) -> bool:
+    host = (host or "").lower().rstrip(".")
+    return any(host == suffix or host.endswith("." + suffix) for suffix in _IMG_PROXY_HOST_SUFFIXES)
 
 
 # 图片代理的服务器内存缓存：抓过的封面/头像存内存，同一图后续请求秒回。
@@ -2100,7 +1947,7 @@ def img_proxy(url: str):
         raise HTTPException(status_code=400, detail="无效图片地址")
     from urllib.parse import urlparse
     host = (urlparse(url).hostname or "").lower()
-    if not any(tag in host for tag in _IMG_PROXY_HOST_TAGS):
+    if not is_allowed_image_host(host):
         raise HTTPException(status_code=403, detail="不允许的图片来源")
     cached = _IMG_CACHE.get(url)
     if cached is not None:
@@ -2117,6 +1964,9 @@ def img_proxy(url: str):
     except Exception as e:
         print(f"[img_proxy] 获取失败: {str(e)[:160]}")
         raise HTTPException(status_code=502, detail="图片获取失败")
+    # 跳转后的最终地址也必须在白名单里；单张图片超过 10MB 不是封面头像，直接拒绝
+    if not is_allowed_image_host(urlparse(resp.url).hostname or "") or len(resp.content) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=403, detail="不允许的图片来源")
     media = resp.headers.get("Content-Type", "image/jpeg")
     if not media.startswith("image/"):
         media = "image/jpeg"
@@ -2190,7 +2040,8 @@ async def analyze_single_upload(topic: str = Form(...), file: UploadFile = File(
         raise HTTPException(status_code=400, detail="上传文件为空")
 
     try:
-        media = fetch_media_upload(tmp_path, title=file.filename)
+        # ffmpeg 抽音轨是阻塞操作，放进线程，避免处理上传期间整个后端卡住
+        media = await asyncio.to_thread(fetch_media_upload, tmp_path, file.filename)
     except Exception as e:
         remove_file_quietly(tmp_path)
         print(f"[analyze_single_upload] 媒体处理失败: {e}")
@@ -2299,34 +2150,6 @@ async def build_single_actions(req: BuildSingleActionsRequest):
         print(f"[build_single_actions] 生成失败: {e}")
         traceback.print_exc()
         raise HTTPException(status_code=500, detail="行动建议生成失败，请稍后重试")
-
-
-@app.post("/api/followup")
-async def followup(req: FollowupRequest):
-    history_text = "\n".join(f"{m.role}: {m.content}" for m in req.history)
-    prompt = f"""你是这组视频分析的讲解助手，话题围绕「运动健康」。下面是已分析内容：
-{json.dumps(req.analysis, ensure_ascii=False)}
-
-对话历史：
-{history_text}
-
-用户问题：
-{req.question}
-
-回答要求：
-1. 优先依据上面的已分析内容回答；如果引用了某条视频的观点，用来源编号标注，例如 [1]、[2]。
-2. 如果用户是想**理解视频里出现的概念或术语**（例如"什么是高强度间歇训练 HIIT""低 GI 碳水是什么"），
-   请用通俗、准确的方式做名词解释/科普，帮助用户看懂，可以补充必要的常识性背景知识。
-3. 如果用户问的是与本话题相关的延伸问题，结合已分析内容尽量解答，并指出哪些有视频支撑、哪些是通用常识。
-4. 只有当问题与该运动健康话题**完全无关**时（例如问天气、问股票），才回复：这个问题和当前分析的视频话题无关哦。
-5. 回答简洁清楚，避免空话。
-6. 可适度使用 Markdown 提升可读性：仅用 **加粗** 标出关键结论、用 - 列出要点；不要输出 HTML、表格或复杂标题。"""
-    try:
-        answer = await asyncio.to_thread(llm_chat, prompt, 8192)
-    except Exception as e:
-        print(f"[followup] 失败: {e}")
-        raise HTTPException(status_code=500, detail="追问失败，请重试")
-    return {"answer": answer.strip()}
 
 
 def build_followup_single_prompt(req: FollowupSingleRequest) -> str:

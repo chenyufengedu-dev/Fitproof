@@ -88,7 +88,7 @@ export default function InputPage({
     await startSingle(singleLink);
   }
 
-  async function useClipboardLink() {
+  async function applyClipboardLink() {
     setSingleLink(clipboardLink);
     await startSingle(clipboardLink);
   }
@@ -175,7 +175,7 @@ export default function InputPage({
               {clipboardLink && (
                 <button
                   type="button"
-                  onClick={() => void useClipboardLink()}
+                  onClick={() => void applyClipboardLink()}
                   disabled={singleSubmitting}
                   className="w-full rounded-2xl border border-[#20CDB6]/25 bg-[#f3fbf9] px-4 py-3 text-left text-[15px] text-[#0B6E63] transition hover:border-[#20CDB6] hover:bg-white disabled:opacity-50"
                 >

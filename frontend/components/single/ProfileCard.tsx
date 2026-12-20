@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { SingleAnalyzeResponse } from '@/types'
-import CourtCardShell from '@/components/CourtCardShell'
 import FitProofCat from '@/components/FitProofCat'
-import { ExpandableHighlight, formatFrameTime, parseVideoTime, proxiedImg } from '@/components/single/shared'
+import { ExpandableHighlight, proxiedImg } from '@/components/single/shared'
 
 export default function ProfileCard({ data, onOpenOverview }: { data: SingleAnalyzeResponse; onOpenOverview: () => void }) {
   // 说明：这里读的是快模型拆说法时的初步归类 claim.signal，不是核验结论。

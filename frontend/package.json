@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:mobile-layout": "node scripts/check-mobile-layout.mjs"
+    "test:mobile-layout": "node scripts/check-mobile-layout.mjs",
+    "test": "node --test \"components/__tests__/*.test.mjs\" \"lib/__tests__/*.test.mjs\""
   },
   "dependencies": {
     "html2canvas": "^1.4.1",
@@ -23,6 +24,8 @@
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "autoprefixer": "^10.4.0",
+    "eslint": "^8.57.0",
+    "eslint-config-next": "^14.2.0",
     "postcss": "^8.4.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5"

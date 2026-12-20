@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import type { Claim, EvidenceEntry, SingleActionAdvice } from '@/types'
 import StateBlock from '@/components/StateBlock'
 import { ActionIcon } from '@/components/StepIcon'
@@ -10,10 +9,6 @@ export default function ActionAdviceCard({ actions, claims, states, loading, req
   const verifyingCount = states.filter((state) => state.status === 'loading').length
   const evidenceFor = (action: SingleActionAdvice) => uniqueEvidenceById(action.evidence_ids.flatMap((id) => states.flatMap((state) => state.result?.evidence || []).filter((item) => item.id === id)))
   const locked = verifiedCount === 0
-  const verificationSettled = states.every((state) => state.status === 'done' || state.status === 'error')
-  useEffect(() => {
-    if (!locked && verificationSettled && !loading && !requested && actions.length === 0) onGenerate()
-  }, [actions.length, loading, locked, onGenerate, requested, verificationSettled])
   return <div className="action-advice-density space-y-2.5">
     <div>
       <div className="inline-flex items-center rounded-full bg-[#EAF8F5] px-3 py-1 text-[13px] font-black text-[#0B6E63]">基于你已核验的 {verifiedCount} 条说法</div>

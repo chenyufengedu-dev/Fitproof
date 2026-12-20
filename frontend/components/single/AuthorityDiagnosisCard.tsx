@@ -1,9 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { EvidenceEntry, VerifyResult } from '@/types'
 import EvidenceStrength from '@/components/verify/EvidenceStrength'
-import VerdictBlock from '@/components/verify/VerdictBlock'
 import ClaimOrigin from '@/components/verify/ClaimOrigin'
-import { uniqueEvidenceById } from '@/components/verify/EvidenceCitation'
 import { VerdictStamp, stampTone } from '@/components/single/shared'
 
 export default function AuthorityDiagnosisCard({ result, citations, origin, onOpenEvidence, animate = false }: { result: VerifyResult; citations: EvidenceEntry[]; origin?: NonNullable<VerifyResult['claim_origin']>; onOpenEvidence: (evidence: EvidenceEntry[]) => void; animate?: boolean }) {
@@ -90,7 +88,7 @@ export default function AuthorityDiagnosisCard({ result, citations, origin, onOp
       timers.push(window.setTimeout(startReveal, 6000))
     }
     return () => { cleanup(); timers.forEach((id) => { window.clearInterval(id); window.clearTimeout(id) }) }
-  }, [displayVerdict, result.correction, totalCharacters, animate])
+  }, [displayVerdict, verdictCharacters.length, result.correction, totalCharacters, animate])
 
   const revealedVerdict = verdictCharacters.slice(0, Math.min(revealedCount, verdictCharacters.length)).join('')
   const revealedCorrection = correctionCharacters.slice(0, Math.max(0, revealedCount - verdictCharacters.length)).join('')

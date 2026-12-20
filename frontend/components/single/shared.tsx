@@ -2,7 +2,7 @@
 // 从 SingleResultPage.tsx 原样搬出，实现未作任何改动 —— 那个文件曾有 16 个组件挤在
 // 一起，多人并行改不同的卡就会在同一个文件上冲突。
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { Claim, EvidenceEntry, Keyframe, SingleActionAdvice, VerifyResult } from '@/types'
+import type { Claim, EvidenceEntry, Keyframe, VerifyResult } from '@/types'
 import type { ReasoningStep } from '@/components/verify/ReasoningTrace'
 
 export const SINGLE_API_BASE = process.env.NEXT_PUBLIC_API_URL || ''

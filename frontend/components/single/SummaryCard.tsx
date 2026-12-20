@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import type { Claim, SingleActionAdvice, VerifyResult } from '@/types'
-import CourtCardShell from '@/components/CourtCardShell'
 import StateBlock from '@/components/StateBlock'
-import { ClaimIcon, VerdictStamp, resolvedClaimIcon, summaryVerdictTone, type VerifyState } from '@/components/single/shared'
+import { ClaimIcon, resolvedClaimIcon, summaryVerdictTone, type VerifyState } from '@/components/single/shared'
 
 export function SummaryFact({
   kind,

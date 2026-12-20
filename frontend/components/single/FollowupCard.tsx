@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Claim, SingleAnalyzeResponse } from '@/types'
 import ChatMarkdown from '@/components/ChatMarkdown'
-import CourtCardShell from '@/components/CourtCardShell'
 import { followupSingle, followupSingleStream } from '@/lib/api'
-import { LoadingDots, type FollowupMessage, type VerifyState } from '@/components/single/shared'
+import { type FollowupMessage, type VerifyState } from '@/components/single/shared'
 
 export default function FollowupCard({ data, topic, claims, states }: { data: SingleAnalyzeResponse; topic: string; claims: Claim[]; states: VerifyState[] }) {
   const [messages, setMessages] = useState<FollowupMessage[]>([])

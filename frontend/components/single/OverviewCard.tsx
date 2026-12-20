@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import type { Claim, SingleAnalyzeResponse } from '@/types'
-import CourtCardShell from '@/components/CourtCardShell'
 import StateBlock from '@/components/StateBlock'
 import { isEvidenceDowngraded } from '@/lib/single'
-import { ClaimIcon, LoadingDots, claimGroupsLabel, firstTime, overviewSignalClass, resolvedClaimIcon, signalClass, type VerifyState } from '@/components/single/shared'
+import { LoadingDots, firstTime, type VerifyState } from '@/components/single/shared'
 
-export default function OverviewCard({ data, states, revealed, onOpenClaim }: { data: SingleAnalyzeResponse; states: VerifyState[]; revealed: boolean[]; onOpenClaim: (index: number) => void }) {
+export default function OverviewCard({ data, states, onOpenClaim }: { data: SingleAnalyzeResponse; states: VerifyState[]; onOpenClaim: (index: number) => void }) {
   const allFilters = [
     { key: '全部', label: '全部' },
     { key: '较公认', label: '较公认' },
@@ -82,9 +81,6 @@ export default function OverviewCard({ data, states, revealed, onOpenClaim }: { 
                     <span className="min-w-0 flex-1" />
                     {(() => {
                       const state = states[index]
-                      // Option B：后台已核验也先显示「尚未核验」，用户点开看过实时过程后才亮出结论。
-                      const shown = revealed[index]
-                      if (!shown) return <span className="t-micro flex shrink-0 items-center gap-1.5 text-slate-600"><i className="relative flex h-2 w-2 shrink-0"><i className="absolute inset-0 animate-ping rounded-full bg-slate-400/55" /><i className="relative h-2 w-2 animate-pulse rounded-full bg-slate-500" /></i>尚未核验</span>
                       if (state?.status === 'loading') return <span className="t-micro flex shrink-0 items-center gap-1 text-slate-600"><LoadingDots />核验中…</span>
                       if (state?.status === 'error') return <span className="t-micro shrink-0 text-amber-700">核验失败</span>
                       if (state?.status === 'done' && state.result) {

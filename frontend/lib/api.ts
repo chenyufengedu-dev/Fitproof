@@ -21,7 +21,7 @@ async function postJson<T>(path: string, body: unknown, timeoutMs?: number): Pro
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
-    throw new Error(data.detail || '请求失败，请稍后重试')
+    throw new Error(data.detail || (res.status === 429 ? '请求太频繁了，请稍后再试' : '请求失败，请稍后重试'))
   }
   return res.json() as Promise<T>
 }
@@ -56,6 +56,13 @@ export function verifyClaim(
   return postJson<VerifyResult>('/api/verify_claim', { claim, topic, video_refs, top_k })
 }
 
+/**
+ * 流式通道没能建立（网络不通、接口不存在、代理不支持 SSE）。
+ * 只有这种情况才值得退回非流式接口；流已经开始后的错误是核验本身失败，
+ * 再调一次非流式只会把同一次模型调用重复付费一遍。
+ */
+export class StreamUnavailableError extends Error {}
+
 export async function verifyClaimStream(
   claim: string,
   topic: string,
@@ -65,11 +72,20 @@ export async function verifyClaimStream(
   onResult?: (result: VerifyResult) => void,
   signal?: AbortSignal,
 ): Promise<VerifyResult> {
-  const response = await fetch(`${API_BASE_URL}/api/verify_claim/stream`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
-    body: JSON.stringify({ claim, topic, video_refs, top_k }),
-  })
-  if (!response.ok || !response.body) throw new Error('流式核验不可用')
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/verify_claim/stream`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+      body: JSON.stringify({ claim, topic, video_refs, top_k }),
+    })
+  } catch {
+    throw new StreamUnavailableError('连不上核验服务，请检查网络后重试')
+  }
+  if (response.status === 429) {
+    const data = await response.json().catch(() => ({}))
+    throw new Error(data.detail || '请求太频繁了，请稍后再试')
+  }
+  if (!response.ok || !response.body) throw new StreamUnavailableError('流式核验不可用')
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''

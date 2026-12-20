@@ -160,3 +160,35 @@ class FulltextChunkStoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HybridKeywordTests(unittest.TestCase):
+    def test_keyword_terms_split_chinese_into_bigrams(self):
+        from backend import evidence_store as es
+        self.assertEqual(es.keyword_terms("补叶酸"), {"补叶", "叶酸"})
+        self.assertIn("dha", es.keyword_terms("补充DHA 200mg"))
+
+    def test_rare_terms_weigh_more_than_common_ones(self):
+        from backend import evidence_store as es
+        index = es.KeywordIndex(["每天补充叶酸", "每天喝水", "每天运动", "每天睡觉"])
+        scores = index.coverage("每天叶酸", [0, 1])
+        self.assertGreater(scores[0], 0.9)
+        self.assertLess(scores[1], 0.35)
+
+    def test_hybrid_never_drops_vector_hits_and_rescues_near_misses(self):
+        from backend import evidence_store as es
+        import numpy as np
+        vec = np.array([0.70, 0.44, 0.30], dtype=np.float32)
+        kw = np.array([0.0, 1.0, 1.0], dtype=np.float32)
+        ranked = es.hybrid_rank([10, 11, 12], vec, kw, threshold=0.45)
+        ids = [idx for idx, _, _ in ranked]
+        self.assertIn(10, ids, "向量命中的条目必须保留")
+        self.assertIn(11, ids, "略低于阈值但关键词高度重合的条目被补进来")
+        self.assertNotIn(12, ids, "向量分差太远的不收，关键词再像也不行")
+        self.assertEqual(ids[0], 10)
+
+    def test_vector_only_when_keyword_scores_missing(self):
+        from backend import evidence_store as es
+        import numpy as np
+        ranked = es.hybrid_rank([1, 2], np.array([0.5, 0.44], dtype=np.float32), None, threshold=0.45)
+        self.assertEqual([idx for idx, _, _ in ranked], [1])

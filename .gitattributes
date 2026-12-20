@@ -1,0 +1,2 @@
+# Shell 脚本必须是 LF 换行，否则 Mac/Linux 上执行会报 \r 错误
+*.sh text eol=lf

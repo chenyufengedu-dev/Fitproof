@@ -88,3 +88,8 @@ assets-source/
 # pics: 早期为别的用途建的原图；output: 验收截图和海报产物，都能再生成。
 pics/
 output/
+frontend/server/share-poster/.mobile-v9*.html
+
+# 迁移到 Mac 用的本地文件包（含密钥，绝不能提交）
+fitproof-local-files.tgz
+.codex_tmp/
