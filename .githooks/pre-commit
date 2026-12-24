@@ -1,0 +1,41 @@
+#!/bin/sh
+# 提交前检查：只看这次暂存的文件，不到一秒。拦下密钥、本机数据和有版权的原文。
+fail=0
+staged=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR)
+
+# 1. 密钥文件（.env.example 这类示例文件除外）
+files=$(echo "$staged" |
+  grep -E '(^|/)([^/]*\.env(\..+)?|key\.txt|id_(rsa|ed25519)|.+\.(pem|key|p12|pfx))$' |
+  grep -vE '\.(example|sample|template)$')
+if [ -n "$files" ]; then
+  echo "这些文件可能是密钥，不能提交：" >&2
+  echo "$files" >&2
+  fail=1
+fi
+
+# 2. 用户贡献数据库，以及有版权、只能放私有仓库的原文
+files=$(echo "$staged" | grep -E '\.(db|sqlite3?)$|^backend/evidence/(private|fulltext|raw)(/|$)')
+if [ -n "$files" ]; then
+  echo "这些是本机数据或有版权的原文，不能进公开仓库：" >&2
+  echo "$files" >&2
+  fail=1
+fi
+
+# 3. 新增内容里看起来像密钥的字串。只报文件名，不把密钥打印出来
+# DeepSeek 和阿里云百炼的密钥都以 sk- 开头
+pattern='(^|[^A-Za-z0-9])(sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+# TikHub 这类没有固定开头的，按“变量名 = 带数字的一长串”来认
+pattern="$pattern|(API_KEY|_TOKEN|_SECRET)[\"'[:space:]:=]{1,6}[A-Za-z_/+-]{0,15}[0-9][A-Za-z0-9_/+=-]{15,}"
+hits=$(git -c core.quotepath=false diff --cached --no-color --no-ext-diff -U0 --diff-filter=ACMR |
+  awk '/^\+\+\+ /{file=substr($0,7);next} /^\+/{print file "\t" substr($0,2)}' |
+  grep -E -e "$pattern" | cut -f1 | sort -u)
+if [ -n "$hits" ]; then
+  echo "这些文件的新增内容里有像密钥的字串：" >&2
+  echo "$hits" >&2
+  fail=1
+fi
+
+if [ $fail -ne 0 ]; then
+  echo "提交前检查没通过，先处理上面的问题。确定是误报时，请负责人决定，不要用 --no-verify 跳过。" >&2
+  exit 1
+fi

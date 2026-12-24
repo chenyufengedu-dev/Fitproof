@@ -1,0 +1,28 @@
+#!/bin/sh
+# 推送前检查：拦下会覆盖远程提交的推送，再跑全量检查（约 20 秒）。
+none=$(git hash-object --stdin < /dev/null | tr '0-9a-f' '0')
+pushing=0
+
+# 1. 强制推送会覆盖远程的提交，参数写在哪里都拦得住
+while read -r _ new ref old; do
+  [ "$new" = "$none" ] && continue # 删除远程分支，默认分支由分支保护管
+  pushing=1
+  if [ "$old" != "$none" ] && ! git merge-base --is-ancestor "$old" "$new" 2> /dev/null; then
+    echo "这次推送会覆盖远程 $ref 上已有的提交，已拦下。先 git fetch 看看差在哪里，再告诉负责人。" >&2
+    exit 1
+  fi
+done
+[ $pushing -eq 1 ] || exit 0
+
+# 2. 检查跑的是电脑上的文件，推上去的是提交。两边不一样时提醒一声
+dirty=$(git -c core.quotepath=false status --porcelain)
+if [ -n "$dirty" ]; then
+  echo "注意：这些改动没提交，不会推上去。有推上去的代码要用到的，先提交再推：" >&2
+  echo "$dirty" | head -n 20 >&2
+fi
+
+# 3. 全量检查
+if ! bash scripts/check.sh < /dev/null; then
+  echo "推送前检查没通过，修好再推，不要用 --no-verify 跳过。" >&2
+  exit 1
+fi

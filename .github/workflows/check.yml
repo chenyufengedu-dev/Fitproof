@@ -1,0 +1,32 @@
+# 每个 PR 和进入 main 的提交，都在 GitHub 上再跑一遍全量检查（和推送前的检查是同一条命令）
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      # 用不带显卡支持的 torch，小很多；openpyxl 只有整理文献的脚本用，线上不需要，所以没写进 requirements.txt
+      - run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt openpyxl==3.1.5
+      - run: bash scripts/check.sh
