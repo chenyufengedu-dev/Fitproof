@@ -1,9 +1,28 @@
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
 class MediaFetcherTests(unittest.TestCase):
+    def test_one_dropped_connection_does_not_fail_the_analysis(self):
+        from backend import main
+
+        reply = MagicMock()
+        reply.json.return_value = {"data": {"aweme_detail": {"desc": "标题", "duration": 60000}}}
+        with patch.object(main.requests, "get", side_effect=[main.requests.exceptions.SSLError("断开"), reply]) as get, \
+                patch.object(main.time, "sleep"), patch("builtins.print"):
+            self.assertEqual(main.fetch_video_detail("123")["title"], "标题")
+        self.assertEqual(get.call_count, 2)
+
+    def test_slow_reply_is_not_requested_again(self):
+        """已经连上、只是等超时的请求可能计过费，不能重发。"""
+        from backend import main
+
+        with patch.object(main.requests, "get", side_effect=main.requests.exceptions.ReadTimeout()) as get, \
+                patch("builtins.print"), self.assertRaises(main.requests.exceptions.ReadTimeout):
+            main.fetch_video_detail("123")
+        self.assertEqual(get.call_count, 1)
+
     def test_fetch_video_detail_preserves_duration_and_publish_date(self):
         from backend import main
 

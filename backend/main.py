@@ -316,7 +316,7 @@ def resolve_url(link: str) -> str:
         link = match.group(0)
     if "v.douyin.com" in link:
         try:
-            r = requests.get(link, allow_redirects=True, timeout=30)
+            r = retry_on_network_error(lambda: requests.get(link, allow_redirects=True, timeout=30), attempts=3)
             return r.url
         except Exception:
             return link
@@ -350,12 +350,18 @@ def music_is_video_voice(detail: dict, duration: float | None) -> bool:
 def fetch_video_detail(aweme_id: str) -> dict:
     headers = {"Authorization": f"Bearer {TIKHUB_TOKEN}"}
     params = {"aweme_id": aweme_id}
-    resp = requests.get(
-        "https://api.tikhub.io/api/v1/douyin/web/fetch_one_video",
-        headers=headers,
-        params=params,
-        timeout=30,
-    )
+
+    def request_detail():
+        stop_if_cancelled()
+        return requests.get(
+            "https://api.tikhub.io/api/v1/douyin/web/fetch_one_video",
+            headers=headers,
+            params=params,
+            timeout=30,
+        )
+
+    # 只在没连上时重试；已经连上但等超时的可能计过费，不重发
+    resp = retry_on_network_error(request_detail, attempts=3, errors=(requests.ConnectionError,))
     resp.raise_for_status()
     detail = resp.json()["data"]["aweme_detail"]
     title = detail.get("item_title") or detail.get("desc") or "未命名视频"
@@ -648,12 +654,12 @@ def _upload_audio_to_dashscope(path: str, api_key: str) -> str:
     return file_url
 
 
-def retry_on_network_error(action, attempts: int = 4):
+def retry_on_network_error(action, attempts: int = 4, errors=(requests.ConnectionError, requests.Timeout)):
     """断网抖动时重试同一个查询。只用于查询，不用于会重复计费的提交。"""
     for attempt in range(attempts):
         try:
             return action()
-        except (requests.ConnectionError, requests.Timeout) as exc:
+        except errors as exc:
             if attempt == attempts - 1:
                 raise
             print(f"[network] 第 {attempt + 1}/{attempts} 次失败，重试: {str(exc)[:120]}")
@@ -1363,6 +1369,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
     raw_text = ""
     keyframes: list[dict] = []
     content_route: dict | None = None
+    visual_missing = False
     try:
         content_route = route_video_metadata(media)
         if content_route is None:
@@ -1376,6 +1383,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
                 clean_text, segments, raw_text = run_audio_line()
                 if len(clean_text) < MIN_SPEECH_CHARS:
                     keyframes = build_keyframes(True, dense=True)
+            visual_missing = not keyframes and bool(media.get("background_music") or len(clean_text) < MIN_SPEECH_CHARS)
             content_route = route_video_content(media, clean_text, keyframes or None)
             if content_route["decision"] == "inspect_visual":
                 if not keyframes:
@@ -1407,6 +1415,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
         "duration_seconds": media.get("duration"),
         "published_at": media.get("published_at"),
         "content_route": content_route,
+        "visual_missing": visual_missing,  # 该看画面却没看到：结果可能不全，不进缓存
     }
 
 
@@ -1864,6 +1873,11 @@ VERIFY_CACHE = TTLCache(
     ttl_seconds=float(os.getenv("VERIFY_CACHE_TTL", str(24 * 3600))),
 )
 CLAIM_ORIGIN_CACHE = TTLCache(max_items=VERIFY_CACHE.max_items, ttl_seconds=VERIFY_CACHE.ttl_seconds)
+# 视频分析结果。里面带画面截图，单条可能有几百 KB，所以存得比核验结果少。ANALYSIS_CACHE_TTL=0 可关闭。
+ANALYSIS_CACHE = TTLCache(
+    max_items=int(os.getenv("ANALYSIS_CACHE_MAX", "50")),
+    ttl_seconds=float(os.getenv("ANALYSIS_CACHE_TTL", str(24 * 3600))),
+)
 
 
 _running: dict[tuple, list] = {}  # key -> [锁, 有几个请求在用]
@@ -2217,27 +2231,42 @@ def img_proxy(url: str):
     return Response(content=resp.content, media_type=media, headers={"Cache-Control": "public, max-age=86400", "X-Cache": "MISS"})
 
 
+def analyze_link(link: str, topic: str) -> dict:
+    """分析一条抖音链接。同一条视频一天内再次分析，直接用上次的结果，不重复付费。"""
+    full_url = resolve_url(link)
+    video_id = re.search(r"/video/(\d+)", full_url)
+    # 短链接没解析出来时，用链接本身区分，不猜编号，免得拿错别的视频的结果
+    cache_key = ("analysis", video_id.group(1) if video_id else full_url, topic)
+    with one_at_a_time(cache_key):
+        stop_if_cancelled()
+        cached = ANALYSIS_CACHE.get(cache_key)
+        if cached is not None:
+            print("[analyze_single] 这条视频近期已分析过，直接复用结果")
+            return cached
+        try:
+            video = extract_one_video(1, full_url)
+        except (HTTPException, ContentRoutingError):
+            raise
+        except Exception as e:
+            print(f"[analyze_single] 视频提取失败: {e}")
+            traceback.print_exc()
+            raise HTTPException(status_code=502, detail="视频内容提取失败，请检查链接或稍后重试")
+        result = finish_single_analysis(video, topic)
+        # 「不在核验范围」和没读到画面的结果不存：判断可能有误，要让用户能重试
+        if result.get("status") == "accepted" and not video.get("visual_missing"):
+            ANALYSIS_CACHE.set(cache_key, result)
+        return result
+
+
 @app.post("/api/analyze_single")
 async def analyze_single(req: AnalyzeSingleRequest, request: Request):
     link = require_douyin_video_link(req.link)
     try:
-        video = await run_until_disconnect(request, extract_one_video, 1, link)
+        return await run_until_disconnect(request, analyze_link, link, req.topic)
     except HTTPException:
         raise
     except ContentRoutingError as e:
         print(f"[analyze_single] 内容路由失败: {e}")
-        raise HTTPException(status_code=503, detail="暂时无法判断视频是否属于核验范围，请重试")
-    except Exception as e:
-        print(f"[analyze_single] 视频提取失败: {e}")
-        traceback.print_exc()
-        raise HTTPException(status_code=502, detail="视频内容提取失败，请检查链接或稍后重试")
-
-    try:
-        return await run_until_disconnect(request, finish_single_analysis, video, req.topic)
-    except HTTPException:
-        raise
-    except ContentRoutingError as e:
-        print(f"[analyze_single] 内容路由结果无效: {e}")
         raise HTTPException(status_code=503, detail="暂时无法判断视频是否属于核验范围，请重试")
     except Exception as e:
         print(f"[analyze_single] 主张拆解失败: {e}")
