@@ -10,6 +10,28 @@ const safeText = (value: string, limit: number) => {
   return `${sentenceEnd >= limit / 2 ? head.slice(0, sentenceEnd + 1) : head}…`
 }
 
+const WARNING = /不能|不可|不要|不得|切勿|禁止|禁忌|就医|医生/
+
+// 结论放不下时，不能只留开头：「不可自行停药」这类提醒常写在最后，截掉会误导人。
+// 先留第一句，再留放得下的提醒，还有空位才放其他句子；省掉的地方用省略号标明。
+export const shortenConclusion = (value: string, limit: number) => {
+  const text = (value || '').replace(/\s+/g, ' ').trim()
+  if (text.length <= limit) return text
+  const sentences = text.match(/[^。；！？]+[。；！？]?/g) || []
+  const kept = new Set<number>()
+  let left = limit - 2 // 给省略号留位置
+  const rest = sentences.map((_, index) => index).slice(1)
+  for (const index of [0, ...rest.filter((i) => WARNING.test(sentences[i])).reverse(), ...rest]) {
+    if (kept.has(index) || sentences[index].length > left) {
+      if (index === 0) return safeText(text, limit)
+      continue
+    }
+    kept.add(index)
+    left -= sentences[index].length
+  }
+  return sentences.map((sentence, index) => (kept.has(index) ? sentence : '…')).join('').replace(/…+/g, '…')
+}
+
 const priority = (claim: ShareSummaryRequest['claims'][number]) => {
   let score = claim.index * -1
   if (claim.risk_level.includes('高')) score += 400
@@ -60,7 +82,7 @@ export function buildFallbackShareSummary(payload: ShareSummaryRequest): ShareSu
       verdict: claim.verdict,
       risk_level: claim.risk_level,
       evidence_strength: claim.evidence_strength,
-      correction: safeText(claim.correction, 100),
+      correction: shortenConclusion(claim.correction, 150),
     })),
     action_tip: safeText(actionSource, 100),
     action_condition: firstAction ? safeText(firstAction.condition, 50) : '',

@@ -881,7 +881,7 @@ export default function ProfileTab() {
               </a>
             )}
             <p className="mt-3 px-4 pb-2 text-center text-[12px] leading-relaxed text-slate-600">
-              本产品用于健康内容辨析，不构成医疗诊断或个体化治疗建议。
+              核验内容由 AI 生成，不构成医疗诊断或个体化治疗建议。
             </p>
           </div>
         </div>
