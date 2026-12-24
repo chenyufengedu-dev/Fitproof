@@ -20,7 +20,8 @@ import numpy as np
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_ENTRIES_DIR = BASE_DIR / "evidence" / "entries"
-DEFAULT_FULLTEXT_DIR = BASE_DIR / "evidence" / "fulltext"
+# 全文有版权，放在单独的私有仓库（克隆到 evidence/private/）；没有它时只查结论库，不补查原文
+DEFAULT_FULLTEXT_DIR = BASE_DIR / "evidence" / "private" / "fulltext"
 DEFAULT_SOURCE_LEVELS_PATH = BASE_DIR / "evidence" / "source_levels.json"
 DEFAULT_CACHE_PATH = BASE_DIR / "evidence" / "cache" / "evidence_vectors.npz"
 DEFAULT_CHUNK_CACHE_PATH = BASE_DIR / "evidence" / "cache" / "fulltext_chunk_vectors.npz"

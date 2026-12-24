@@ -1,7 +1,7 @@
 # 深度搜索「找源」提示词（给用户用）
 
 > 用途：用 GPT / Gemini 的深度搜索，**只找真实权威原件的下载线索**，不要它的结论。
-> 找到后你顺着 URL 下载原件（指南/综述/官方文件）放进 `backend/evidence/raw/`，再交给拆条 AI。
+> 找到后你顺着 URL 下载原件（指南/综述/官方文件）放进 `backend/evidence/private/raw/`，再交给拆条 AI。
 > **深度搜索的报告正文一律不进库**——它只是"帮我找到源头在哪"的检索工具。
 
 ## 用法
@@ -53,7 +53,7 @@ GPT 和 Gemini 可分工跑不同领域，不重复。
 ## 拿到结果后你要做的（关键）
 
 1. **抽查链接**：随手点开几个，确认能打开、是官方来源（尤其 pubmed / cochrane / who / 政府和学会官网）。深度搜索最爱在这里编链接，编的一律弃用。
-2. **下载原件**：能下 PDF 的下 PDF；只有网页的用浏览器"打印→另存为 PDF"。存进 `backend/evidence/raw/`，文件名用拼音/英文短名。
+2. **下载原件**：能下 PDF 的下 PDF；只有网页的用浏览器"打印→另存为 PDF"。存进 `backend/evidence/private/raw/`，文件名用拼音/英文短名。
 3. **登记**：在 `docs/EVIDENCE_COLLECTION.md` 第四节表格加一行（含官方链接）。
 4. 之后交给拆条 AI（按 `docs/EVIDENCE_INGEST_SPEC.md`）。
 

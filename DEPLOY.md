@@ -35,6 +35,7 @@ cd /opt && sudo git clone https://github.com/chenyufengedu-dev/fitproof.git && c
 
 以下不在 git 里的东西需要从本机单独上传（如用 `scp`）：
 - `backend/.env`（密钥，见第三步）
+- 文献全文（可选，有版权，只给有权限的人）：`git clone https://github.com/chenyufengedu-dev/fitproof-evidence.git backend/evidence/private`。没有它时只查结论库，不补查原文
 - `backend/evidence/cache/`（向量缓存，可选；不传则首次启动时自动重新计算，需几分钟）
 
 ## 三、后端

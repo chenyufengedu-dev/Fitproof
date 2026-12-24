@@ -1,6 +1,6 @@
 # 证据库拆条任务规范（给执行拆条的 AI）
 
-> 你的任务：把 `backend/evidence/raw/` 里的**权威原始文档**拆成结构化「结论条目」，输出到 `backend/evidence/entries/`。
+> 你的任务：把 `backend/evidence/private/raw/` 里的**权威原始文档**拆成结构化「结论条目」，输出到 `backend/evidence/entries/`。
 > 主工程师只负责定规范和验收，具体拆条由你执行。请严格按本规范，产出格式必须统一。
 
 ## 0. 铁律（违反即作废，最重要）
@@ -34,13 +34,13 @@ cd D:/PointMap/backend
 python ingest_evidence.py --manifest evidence/registry.csv
 ```
 
-脚本会逐行读 CSV，对 `evidence/raw/` 里对应的 PDF 拆条，输出到 `evidence/entries/`。
+脚本会逐行读 CSV，对 `evidence/private/raw/` 里对应的 PDF 拆条，输出到 `evidence/entries/`。
 **你（执行拆条的 AI）要做的**：收到新 PDF 后，在 `registry.csv` 追加一行（`pages` 列填正文核心页范围，先翻 PDF 目录确定，跳过封面/前言/附录/食谱；留空则整本），然后跑上面这条命令即可。
 
 ### 单份模式（临时测一份用）
 
 ```bash
-python ingest_evidence.py "evidence/raw/文件名.pdf" \
+python ingest_evidence.py "evidence/private/raw/文件名.pdf" \
     --org "发布机构" --doc "文档全名" --year 2022 \
     --url "官方链接" --topic "领域" [--pages 起-止]
 ```

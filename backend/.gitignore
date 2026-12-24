@@ -9,3 +9,7 @@ evidence/entries.bak-*/
 evidence/_trash-*/
 evidence/registry.csv.bak-*
 evidence/registry_new.csv
+
+# 有版权的原件和全文放在单独的私有仓库 fitproof-evidence，克隆到这里；绝不能提交进本仓库
+evidence/private/
+evidence/fulltext/

@@ -20,7 +20,7 @@
   - 每个 url 用无头 Chromium 打开 → 打印为 PDF → 存到 raw-codex（沿用清单里的文件名）
   - 已存在同名 PDF 的自动跳过（可断点续跑）
   - 渲染失败（超时/付费墙/反爬）记录到 web_pdf_failed.txt，供你人工处理
-  - 不碰 registry.csv、不碰 evidence/raw/；只往隔离目录 raw-codex 写
+  - 不碰 registry.csv、不碰 evidence/private/raw/；只往隔离目录 raw-codex 写
 """
 import argparse
 import os
@@ -119,7 +119,7 @@ def render_pdf(page, url: str, dest: str, timeout_ms: int) -> tuple[bool, str]:
 def main():
     ap = argparse.ArgumentParser(description="网页清单 → 无头 Chromium 批量打印 PDF")
     ap.add_argument("--todo", default=os.path.join(os.path.dirname(BASE), "deepresearch", "manual_download_todo.txt"))
-    ap.add_argument("--out-dir", default=os.path.join(BASE, "evidence", "raw", "raw-codex"))
+    ap.add_argument("--out-dir", default=os.path.join(BASE, "evidence", "private", "raw", "raw-codex"))
     ap.add_argument("--failed", default=os.path.join(os.path.dirname(BASE), "deepresearch", "web_pdf_failed.txt"))
     ap.add_argument("--timeout", type=int, default=45, help="单页加载超时(秒)")
     ap.add_argument("--limit", type=int, default=0, help=">0 时只处理前 N 个(试跑用)")
@@ -177,7 +177,7 @@ def main():
     print(f"✅ 成功渲染 : {ok}")
     print(f"⏭  已跳过   : {skipped}（已有同名 PDF）")
     print(f"❌ 失败     : {len(failed)}" + (f"  -> 清单见 {args.failed}" if failed else ""))
-    print("提示：这些 PDF 仍是【未核验】资料，核验无误后再自行搬到 evidence/raw/。")
+    print("提示：这些 PDF 仍是【未核验】资料，核验无误后再自行搬到 evidence/private/raw/。")
 
 
 if __name__ == "__main__":

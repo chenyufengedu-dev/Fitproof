@@ -37,6 +37,13 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 再 `npm run dev`，即可体验含真实抖音链接分析的完整版。
 
+### 文献原件和全文（可选，只给参与开发的人）
+这些材料有版权，放在单独的私有仓库。有权限的人在仓库根目录运行：
+```bash
+git clone https://github.com/chenyufengedu-dev/fitproof-evidence.git backend/evidence/private
+```
+以后更新两个仓库：`bash scripts/sync.sh`。没有这份材料也能运行，只是结论库查不到时不会再到原文里补查。
+
 ### 在 Mac 上开发
 1. 在 Windows 上打包本地文件（密钥、向量缓存、检索模型）：在仓库根目录的 PowerShell 运行 `.\scripts\pack-for-mac.ps1`，把生成的 `fitproof-local-files.tgz` 传到 Mac 的「下载」或「桌面」。**包里含密钥，别发到公开的地方。**
 2. Mac 终端运行（没有 Homebrew 时脚本会提示先装）：

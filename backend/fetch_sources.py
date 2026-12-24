@@ -17,8 +17,8 @@
   5) 只读 registry.csv 用于「续接 id」和「按 url 去重」；已在库/已处理的行自动跳过，
      所以你以后往汇总表加新行、再跑一次，只会得到新增内容。
 
-不做什么：不碰 registry.csv、不碰 evidence/raw/、不拆条、不判断 pages。
-raw-codex 是未核验隔离区，你核验无误后再自行把文件搬到 evidence/raw/、把行粘进 registry.csv。
+不做什么：不碰 registry.csv、不碰 evidence/private/raw/、不拆条、不判断 pages。
+raw-codex 是未核验隔离区，你核验无误后再自行把文件搬到 evidence/private/raw/、把行粘进 registry.csv。
 """
 import argparse
 import csv
@@ -147,7 +147,7 @@ def try_download_pdf(url: str, dest_path: str, timeout: int):
 def main():
     ap = argparse.ArgumentParser(description="deepresearch 汇总表 → 下载直链PDF + 填 registry.csv")
     ap.add_argument("--xlsx", default=os.path.join(os.path.dirname(BASE), "deepresearch", "数据.xlsx"))
-    ap.add_argument("--out-dir", default=os.path.join(BASE, "evidence", "raw", "raw-codex"))
+    ap.add_argument("--out-dir", default=os.path.join(BASE, "evidence", "private", "raw", "raw-codex"))
     ap.add_argument("--registry", default=os.path.join(BASE, "evidence", "registry.csv"),
                     help="只读：用于续接 id 和按 url 去重，绝不写入")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(BASE), "deepresearch", "registry_new.csv"),

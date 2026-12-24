@@ -41,8 +41,8 @@ backend/
   knowledge.py           知识库目录接口；contrib.py 用户贡献 → 专家复核
   rate_limit.py          接口限流；ttl_cache.py 核验结果缓存
   content_router.py      判断视频是否属于健康核验范围
-  evidence/entries/      结构化证据条目（进 git）；evidence/fulltext/ 原文全文（进 git）
-  evidence/raw|cache/    原始 PDF 和向量缓存（不进 git，部署时单独传）
+  evidence/entries/      结构化证据条目（进 git）；evidence/cache/ 向量缓存（不进 git，部署时单独传）
+  evidence/private/      私有仓库 fitproof-evidence：raw/ 原始 PDF、fulltext/ 全文。有版权，绝不能提交进本仓库；没有它也能运行，只是不补查原文
   ingest_evidence.py 等  证据入库工具链，见 docs/EVIDENCE_*.md
 ```
 

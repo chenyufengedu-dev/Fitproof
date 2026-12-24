@@ -71,6 +71,15 @@ else
   ok "克隆完成"
 fi
 
+EVIDENCE_DIR="$TARGET/backend/evidence/private"
+if [ -d "$EVIDENCE_DIR/.git" ]; then
+  ok "文献资料已就绪"
+elif GIT_TERMINAL_PROMPT=0 git clone https://github.com/chenyufengedu-dev/fitproof-evidence.git "$EVIDENCE_DIR"; then
+  ok "文献资料下载完成"
+else
+  warn "没有下载文献资料（需要私有仓库权限）。不影响运行，只是查不到结论时不会到原文里补查"
+fi
+
 # ---------------------------------------------------------------- 3. 本地文件包
 say "4/6 放回从 Windows 带来的本地文件（密钥、向量缓存、模型）"
 BUNDLE="${FITPROOF_BUNDLE:-}"

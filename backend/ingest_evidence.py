@@ -8,7 +8,7 @@
       → 抽成结论条目（claim/section/strength/topics...）→ 写 evidence/entries/{名}.json
 
 用法：
-  python ingest_evidence.py "evidence/raw/xxx.pdf" --org "中国营养学会" \
+  python ingest_evidence.py "evidence/private/raw/xxx.pdf" --org "中国营养学会" \
       --doc "中国居民膳食指南（2022）" --year 2022 \
       --url "https://..." --topic "日常膳食" [--pages 35-60] [--dpi 200]
 
@@ -52,14 +52,13 @@ _evid = os.path.join(BASE, "evidence")
 if os.path.isdir(_evid):
     CACHE_DIR = os.path.join(_evid, "cache")
     ENTRIES_DIR = os.path.join(_evid, "entries")
-    FULLTEXT_DIR = os.path.join(_evid, "fulltext")
+    FULLTEXT_DIR = os.path.join(_evid, "private", "fulltext")  # 有版权，只进私有仓库
 else:
     CACHE_DIR = os.path.join(BASE, "cache")
     ENTRIES_DIR = os.path.join(BASE, "entries")
     FULLTEXT_DIR = os.path.join(BASE, "fulltext")
 os.makedirs(CACHE_DIR, exist_ok=True)
 os.makedirs(ENTRIES_DIR, exist_ok=True)
-os.makedirs(FULLTEXT_DIR, exist_ok=True)
 
 _client = None
 _ocr = None
@@ -196,7 +195,7 @@ def resolve_pdf(pdf: str) -> str:
         os.path.join(BASE, pdf),                    # 相对脚本目录
         os.path.join(BASE, fn),                     # 脚本同目录直接放 PDF
         os.path.join(BASE, "raw", fn),              # 脚本同目录 raw/
-        os.path.join(BASE, "evidence", "raw", fn),  # 仓库结构 evidence/raw/
+        os.path.join(BASE, "evidence", "private", "raw", fn),  # 私有资料仓库
     ]
     for c in candidates:
         if os.path.exists(c):
@@ -256,6 +255,7 @@ def ingest_one(pdf, org, doc_name, year="", url="", topic="", pages="",
         print(f"  读取/OCR 第 {i}/{total_p} 页（原书p{pno + 1}）：{len(texts[pno])} 字      ", end="\r", flush=True)
     print(flush=True)
 
+    os.makedirs(FULLTEXT_DIR, exist_ok=True)
     with open(fulltext_path, "w", encoding="utf-8") as f:
         for pno in page_list:
             text = texts.get(pno, "").strip()

@@ -61,8 +61,8 @@ def main():
         if r["id"] not in SHELL_IDS:
             continue
         s = slugify(r["doc"])
-        for p in (os.path.join(EV, "raw", r["filename"]),
-                  os.path.join(EV, "fulltext", f"{s}.txt"),
+        for p in (os.path.join(EV, "private", "raw", r["filename"]),
+                  os.path.join(EV, "private", "fulltext", f"{s}.txt"),
                   os.path.join(EV, "entries", f"{s}.json")):
             if os.path.exists(p):
                 files_to_drop.append(p)

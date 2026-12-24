@@ -8,7 +8,7 @@
 #   repo/backend/evidence/cache/   证据库向量缓存（不带的话首次启动要重算几分钟）
 #   repo/backend/data/             用户贡献数据库（有就带）
 #   hf/models--BAAI--bge-small-zh-v1.5   检索用的 embedding 模型（国内下载 HuggingFace 常失败，直接带过去）
-# 不带 backend/evidence/raw/（原始 PDF，400MB+），只有往证据库加新文献时才用得到。
+# 不带 backend/evidence/private/（文献原件和全文，400MB+），它是单独的私有仓库，在另一台电脑上克隆即可。
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
