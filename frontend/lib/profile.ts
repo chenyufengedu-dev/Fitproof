@@ -1,5 +1,6 @@
 import type { FitProofCatPose } from '@/components/FitProofCat'
 import type { HistoryRecord } from '@/lib/history'
+import { verdictTone } from '../server/share-poster/verdict-tone.js'
 
 const IDENTITY_KEY = 'fitproof.identity.v1'
 
@@ -38,15 +39,13 @@ export function saveIdentity(identity: Identity): Identity {
 /**
  * 一条记录是否算「识破不实」。
  *
- * 只看核验结论（result），不看 claim.signal —— signal 是拆主张阶段快模型在
+ * 只看核验结论（result），不看 claim.signal —— signal 是拆说法阶段快模型在
  * 没有查任何证据时的初步归类，核验的意义正是纠正它。用 signal 计数会出现
  * 「核验结论是可信·低风险，却因为初判疑似夸大被算成识破一条」，
  * 数字只会往「帮你避开了很多坑」的方向虚高，正是最不该虚的方向。
  */
 export function isDebunked(record: HistoryRecord): boolean {
-  const verdict = record.result?.verdict || ''
-  const risk = record.result?.risk_level || ''
-  return /不建议|不可信|夸大|错误/.test(verdict) || /高/.test(risk)
+  return verdictTone(record.result?.verdict, record.result?.risk_level) === 'bad'
 }
 
 export interface Level {
@@ -93,8 +92,7 @@ export type VerdictBucket = '不实' | '需留意' | '站得住脚'
  */
 export function bucketOf(record: HistoryRecord): VerdictBucket {
   if (isDebunked(record)) return '不实'
-  if (/中/.test(record.result?.risk_level || '')) return '需留意'
-  return '站得住脚'
+  return verdictTone(record.result?.verdict, record.result?.risk_level) === 'good' ? '站得住脚' : '需留意'
 }
 
 export interface TopicStat {
@@ -181,6 +179,12 @@ export function heatmap(records: HistoryRecord[], weeks = 18): HeatCell[][] {
     grid.push(column)
   }
   return grid
+}
+
+/** 本地日期。足迹按本地日计数，取某一天的记录也必须用它，不能截 ISO 字符串（那是 UTC 日期）。 */
+export function dayKey(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : toKey(date)
 }
 
 function toKey(date: Date): string {

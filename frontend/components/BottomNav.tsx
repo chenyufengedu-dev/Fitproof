@@ -34,8 +34,8 @@ function TabIcon({ id, active }: { id: TabId; active: boolean }) {
 
 export default function BottomNav({ activeTab, onChange }: BottomNavProps) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-[#D8F0EC] bg-white pb-[env(safe-area-inset-bottom)]" aria-label="主导航">
-      <div className="mx-auto grid h-[54px] max-w-lg grid-cols-3">
+    <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-[#D8F0EC] bg-white pb-[var(--bottom-safe-area)]" aria-label="主导航">
+      <div className="mx-auto grid h-[var(--bottom-nav-height)] max-w-lg grid-cols-3">
         {tabs.map((tab) => {
           const active = activeTab === tab.id
           return (
@@ -43,7 +43,7 @@ export default function BottomNav({ activeTab, onChange }: BottomNavProps) {
               key={tab.id}
               type="button"
               onClick={() => onChange(tab.id)}
-              className={`relative flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition-colors ${active ? 'text-[#0B6E63]' : 'text-slate-400 hover:text-[#0B6E63]'}`}
+              className={`relative flex flex-col items-center justify-center gap-0.5 text-[12px] font-medium transition-colors ${active ? 'text-[#0B6E63]' : 'text-slate-600 hover:text-[#0B6E63]'}`}
               aria-current={active ? 'page' : undefined}
             >
               <span className={`absolute top-0 h-0.5 w-10 rounded-b-full transition-colors ${active ? 'bg-[#20CDB6]' : 'bg-transparent'}`} />

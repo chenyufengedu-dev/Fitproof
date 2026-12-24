@@ -1,0 +1,4 @@
+# 只有想在本机用 Whisper 做语音转写（ASR_PROVIDER=local）时才需要。
+# 它会拉下 PyTorch 等大依赖（上 GB），服务器上用云端转写就不要装。
+-r requirements.txt
+openai-whisper==20250625

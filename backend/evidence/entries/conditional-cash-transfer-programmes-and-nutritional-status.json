@@ -1,0 +1,28 @@
+{
+  "doc": "Conditional cash transfer programmes and nutritional status",
+  "org": "世界卫生组织 (WHO)",
+  "year": "",
+  "url": "https://www.who.int/tools/elena/interventions/cash-transfer",
+  "complete": true,
+  "done_windows": 2,
+  "count": 1,
+  "entries": [
+    {
+      "id": "E-WHOCASH-001",
+      "claim": "现有证据提示，有条件现金补助项目可增加卫生服务的使用，并改善包括营养状况在内的健康结局，但WHO认为仍需更多研究，尚未提出具体建议。",
+      "section": "WHO Recommendations",
+      "strength": "背景说明",
+      "topics": [
+        "WHO营养干预",
+        "现金补助",
+        "营养状况",
+        "公共卫生"
+      ],
+      "source_doc": "Conditional cash transfer programmes and nutritional status",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/cash-transfer",
+      "page": "2"
+    }
+  ]
+}

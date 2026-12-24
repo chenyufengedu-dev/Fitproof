@@ -1,0 +1,62 @@
+{
+  "doc": "Water, sanitation and hygiene interventions to prevent diarrhoea",
+  "org": "世界卫生组织 (WHO)",
+  "year": "",
+  "url": "https://www.who.int/tools/elena/interventions/wsh-diarrhoea",
+  "complete": true,
+  "done_windows": 3,
+  "count": 3,
+  "entries": [
+    {
+      "id": "E-WHOWASH-001",
+      "claim": "在关键时刻（如便后、准备食物前）用肥皂洗手，可有效预防腹泻。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "洗手",
+        "肥皂",
+        "腹泻"
+      ],
+      "source_doc": "Water, sanitation and hygiene interventions to prevent diarrhoea",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/wsh-diarrhoea",
+      "page": "2"
+    },
+    {
+      "id": "E-WHOWASH-002",
+      "claim": "获得安全饮用水（包括家庭水处理和安全储存）和改善厕所等卫生设施，可有效预防腹泻。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "饮用水",
+        "腹泻",
+        "卫生设施"
+      ],
+      "source_doc": "Water, sanitation and hygiene interventions to prevent diarrhoea",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/wsh-diarrhoea",
+      "page": "2"
+    },
+    {
+      "id": "E-WHOWASH-003",
+      "claim": "严重腹泻会导致体液丢失，可能危及生命，尤其是幼儿以及营养不良或免疫力受损的人。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "腹泻",
+        "脱水",
+        "儿童"
+      ],
+      "source_doc": "Water, sanitation and hygiene interventions to prevent diarrhoea",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/wsh-diarrhoea",
+      "page": "1"
+    }
+  ]
+}

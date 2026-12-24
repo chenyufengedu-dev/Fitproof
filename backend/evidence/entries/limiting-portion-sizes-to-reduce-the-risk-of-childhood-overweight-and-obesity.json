@@ -1,0 +1,63 @@
+{
+  "doc": "Limiting portion sizes to reduce the risk of childhood overweight and obesity",
+  "org": "世界卫生组织 (WHO)",
+  "year": "",
+  "url": "https://www.who.int/tools/elena/interventions/portion-childhood-obesity",
+  "complete": true,
+  "done_windows": 2,
+  "count": 3,
+  "entries": [
+    {
+      "id": "E-WHOPORTION-001",
+      "claim": "有限的研究提示，提供更大份量的食物与总热量摄入增加有关，可能导致体重增加。",
+      "section": "Overview",
+      "strength": "背景说明",
+      "topics": [
+        "WHO营养干预",
+        "食物份量",
+        "儿童肥胖",
+        "热量"
+      ],
+      "source_doc": "Limiting portion sizes to reduce the risk of childhood overweight and obesity",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/portion-childhood-obesity",
+      "page": "2"
+    },
+    {
+      "id": "E-WHOPORTION-002",
+      "claim": "限制食物份量可能有助于防止儿童吃得过多，但WHO认为仍需更多研究，尚未提出具体建议。",
+      "section": "WHO Recommendations",
+      "strength": "背景说明",
+      "topics": [
+        "WHO营养干预",
+        "食物份量",
+        "儿童肥胖",
+        "控制饮食"
+      ],
+      "source_doc": "Limiting portion sizes to reduce the risk of childhood overweight and obesity",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/portion-childhood-obesity",
+      "page": "2"
+    },
+    {
+      "id": "E-WHOPORTION-003",
+      "claim": "超重和肥胖儿童发生2型糖尿病、高血压、哮喘等呼吸系统问题、睡眠障碍和肝病的风险更高。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "儿童肥胖",
+        "糖尿病",
+        "高血压",
+        "哮喘"
+      ],
+      "source_doc": "Limiting portion sizes to reduce the risk of childhood overweight and obesity",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/portion-childhood-obesity",
+      "page": "1"
+    }
+  ]
+}

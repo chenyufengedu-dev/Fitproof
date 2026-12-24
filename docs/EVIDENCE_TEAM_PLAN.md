@@ -23,7 +23,7 @@
 
 1. **找源**：用深度搜索提示词跑该领域 → 得到来源清单。新建 evidence 文件夹 【里面新建raw 文件夹（用于存放下载下来的原始文献和指南等文件）和 entries文件夹 （用于放置AI拆分出来的结果json文件）】
 2. **验链接**：逐个点开，确认能打开、是官方来源（政府/学会/WHO/Cochrane/PubMed 官网）。**编的、打不开的、二手转载的一律弃用。**
-3. **下载原件**：能下 PDF 下 PDF，只有网页的用浏览器"打印→另存 PDF"。存进 `backend/evidence/raw/`。
+3. **下载原件**：能下 PDF 下 PDF，只有网页的用浏览器"打印→另存 PDF"。存进 `backend/evidence/private/raw/`。
 4. **命名规则（防覆盖）**：文件名 = `领域前缀-文档名.pdf`，前缀用拼音缩写：孕期=yq、婴幼=yy、运动=yd、膳食谣言=ss、慢病=mb。文档名用中文没关系（脚本支持中文名），例：`yq-孕期妇女膳食指南.pdf`。
 5. **登记（自己手填 registry.csv，别让 AI 填）**：每下一份 PDF，就在 `evidence/registry.csv` 里加一行，填 filename/org/doc/year/url/topic/pages。
    - **必须人工填、不要交给 AI**：因为 `url`（官方链接）只有你下载时知道，AI 会编——那正好破了"不编造来源"的红线。org/year 这些你下载时也顺手记了。

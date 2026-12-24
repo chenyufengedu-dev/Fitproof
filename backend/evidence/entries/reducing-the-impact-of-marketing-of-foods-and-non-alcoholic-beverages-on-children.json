@@ -1,0 +1,64 @@
+{
+  "doc": "Reducing the impact of marketing of foods and non-alcoholic beverages on children",
+  "org": "世界卫生组织 (WHO)",
+  "year": "",
+  "url": "https://www.who.int/tools/elena/interventions/food-marketing-children",
+  "complete": true,
+  "done_windows": 2,
+  "count": 3,
+  "entries": [
+    {
+      "id": "E-WHOMARKET-001",
+      "claim": "面向儿童的食品饮料广告和营销会影响儿童的食物偏好、购买要求和消费模式。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "食品广告",
+        "儿童",
+        "饮食偏好"
+      ],
+      "source_doc": "Reducing the impact of marketing of foods and non-alcoholic beverages on children",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/food-marketing-children",
+      "page": "1"
+    },
+    {
+      "id": "E-WHOMARKET-002",
+      "claim": "大量面向儿童营销的食品含有较高的脂肪、糖或盐，食用这些产品可能增加超重、肥胖或某些慢性病的风险。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "高糖",
+        "高脂",
+        "高盐",
+        "儿童肥胖"
+      ],
+      "source_doc": "Reducing the impact of marketing of foods and non-alcoholic beverages on children",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/food-marketing-children",
+      "page": "1"
+    },
+    {
+      "id": "E-WHOMARKET-003",
+      "claim": "WHO提出12项建议并获世界卫生大会认可，旨在减少高饱和脂肪、反式脂肪酸、游离糖或盐食品的营销对儿童的影响。",
+      "section": "WHO Recommendations",
+      "strength": "指南推荐",
+      "topics": [
+        "WHO营养干预",
+        "食品广告",
+        "儿童",
+        "反式脂肪",
+        "游离糖"
+      ],
+      "source_doc": "Reducing the impact of marketing of foods and non-alcoholic beverages on children",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/food-marketing-children",
+      "page": "2"
+    }
+  ]
+}

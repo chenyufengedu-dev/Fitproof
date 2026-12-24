@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { singleResultSource } from './_singleSource.mjs'
 
-const source = readFileSync(new URL('../SingleResultPage.tsx', import.meta.url), 'utf8')
+const source = singleResultSource
 
 test('summary claim art is borderless, larger, and uses quiet quote typography', () => {
   assert.match(source, /borderless imageClassName="h-\[88%\] w-\[88%\]"/)
@@ -38,8 +39,7 @@ test('summary receives generated actions without inventing a new backend field',
 
 test('summary completion bar and compact cards follow the approved hierarchy', () => {
   assert.match(source, /data-summary-completion/)
-  assert.match(source, /已完成高风险筛查与纠偏建议整理/)
-  assert.match(source, /输出重点误导风险/)
+  assert.match(source, /全部说法已核验/)
   assert.match(source, /<article className="rounded-\[10px\]/)
 })
 

@@ -59,6 +59,10 @@ class EvidenceSummaryLabelTests(unittest.TestCase):
         self.assertEqual(label, "检索到 1 条相关依据，未提供可展示的文献名")
 
 
+def keep_all(claim, candidates):
+    return candidates
+
+
 class RetrievalTraceTests(unittest.TestCase):
     def test_conclusion_hit_explains_why_retrieval_stops(self):
         from backend import main
@@ -68,6 +72,7 @@ class RetrievalTraceTests(unittest.TestCase):
         with (
             patch.object(main.evidence_store, "search", return_value=evidence),
             patch.object(main.evidence_store, "search_fulltext") as search_fulltext,
+            patch.object(main, "filter_relevant_evidence", side_effect=keep_all),
         ):
             hits, status, tier, trace = main.search_evidence_for_claim(
                 "测试主张",
@@ -86,8 +91,9 @@ class RetrievalTraceTests(unittest.TestCase):
 
         evidence = [{"id": "F-1", "claim": "真实原文段落"}]
         with (
-            patch.object(main.evidence_store, "search", side_effect=[[], []]),
-            patch.object(main.evidence_store, "search_fulltext", side_effect=[[], evidence]),
+            patch.object(main.evidence_store, "search", return_value=[]),
+            patch.object(main.evidence_store, "search_fulltext", return_value=evidence),
+            patch.object(main, "filter_relevant_evidence", side_effect=keep_all),
         ):
             hits, status, tier, trace = main.search_evidence_for_claim(
                 "测试主张",
@@ -98,12 +104,12 @@ class RetrievalTraceTests(unittest.TestCase):
         self.assertEqual(trace[-1]["label"], "全文库命中，无需继续向下检索")
         self.assertEqual(trace[-1]["step"], "retrieval_stop")
 
-    def test_total_miss_keeps_all_four_levels_visible_in_order(self):
+    def test_total_miss_keeps_both_levels_visible_in_order(self):
         from backend import main
 
         with (
-            patch.object(main.evidence_store, "search", side_effect=[[], []]),
-            patch.object(main.evidence_store, "search_fulltext", side_effect=[[], []]),
+            patch.object(main.evidence_store, "search", return_value=[]),
+            patch.object(main.evidence_store, "search_fulltext", return_value=[]),
         ):
             hits, status, tier, trace = main.search_evidence_for_claim(
                 "完全无关的测试主张",
@@ -112,9 +118,7 @@ class RetrievalTraceTests(unittest.TestCase):
 
         self.assertEqual((hits, status, tier), ([], "not_found", "无"))
         self.assertEqual([event["step"] for event in trace], [
-            "retrieve_conclusion_topic",
             "retrieve_conclusion_all",
-            "retrieve_fulltext_topic",
             "retrieve_fulltext_all",
         ])
         self.assertTrue(all(event["tone"] == "miss" for event in trace))
@@ -122,6 +126,12 @@ class RetrievalTraceTests(unittest.TestCase):
 
 
 class VerifyTraceIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        from backend import main
+        # 核验/溯源结果有进程内缓存，不同用例 mock 了不同的模型输出，必须隔离
+        main.VERIFY_CACHE.clear()
+        main.CLAIM_ORIGIN_CACHE.clear()
+
     @staticmethod
     def _verify_json() -> str:
         return (
@@ -149,6 +159,7 @@ class VerifyTraceIntegrationTests(unittest.TestCase):
             patch.object(main.evidence_store, "search", return_value=evidence),
             patch.object(main.evidence_store, "search_fulltext") as search_fulltext,
             patch.object(main.evidence_store, "get_store", return_value=self._store_with_entries()),
+            patch.object(main, "filter_relevant_evidence", side_effect=keep_all),
             patch.object(main, "llm_chat", return_value=self._verify_json()),
             patch("knowledge.load_library", return_value={"stats": {"docs": 1, "orgs": 1}}),
         ):
@@ -165,13 +176,14 @@ class VerifyTraceIntegrationTests(unittest.TestCase):
         self.assertEqual(result["evidence"], evidence)
         search_fulltext.assert_not_called()
 
-    def test_verify_total_miss_keeps_four_levels_before_common_sense_downgrade(self):
+    def test_verify_total_miss_keeps_both_levels_before_common_sense_downgrade(self):
         from backend import main
 
         with (
-            patch.object(main.evidence_store, "search", side_effect=[[], []]),
-            patch.object(main.evidence_store, "search_fulltext", side_effect=[[], []]),
+            patch.object(main.evidence_store, "search", return_value=[]),
+            patch.object(main.evidence_store, "search_fulltext", return_value=[]),
             patch.object(main.evidence_store, "get_store", return_value=self._store_with_entries()),
+            patch.object(main, "filter_relevant_evidence", side_effect=keep_all),
             patch.object(main, "llm_chat", return_value=self._verify_json()),
             patch("knowledge.load_library", return_value={"stats": {"docs": 1, "orgs": 1}}),
         ):
@@ -182,13 +194,11 @@ class VerifyTraceIntegrationTests(unittest.TestCase):
             )
 
         steps = [event["step"] for event in result["trace"]]
-        self.assertEqual(steps[:4], [
-            "retrieve_conclusion_topic",
+        self.assertEqual(steps[:2], [
             "retrieve_conclusion_all",
-            "retrieve_fulltext_topic",
             "retrieve_fulltext_all",
         ])
-        self.assertTrue(all(event["tone"] == "miss" for event in result["trace"][:4]))
+        self.assertTrue(all(event["tone"] == "miss" for event in result["trace"][:2]))
         self.assertLess(steps.index("retrieve_fulltext_all"), steps.index("evidence_summary"))
         self.assertLess(steps.index("evidence_summary"), steps.index("downgrade_common_sense"))
 

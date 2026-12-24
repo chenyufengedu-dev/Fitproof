@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { singleResultSource } from './_singleSource.mjs'
 
-const diagnosisSource = readFileSync(new URL('../SingleResultPage.tsx', import.meta.url), 'utf8')
+const diagnosisSource = singleResultSource
 const authoritySource = diagnosisSource.slice(
   diagnosisSource.indexOf('function AuthorityDiagnosisCard'),
   diagnosisSource.indexOf('function ConfrontationCard'),
@@ -22,7 +23,7 @@ test('authority diagnosis keeps the verdict stamp without adding a decorative au
 
 test('retrieval ladder separates rows and supports neutral clinical and teal default selected badges', () => {
   assert.match(strengthSource, /divide-y divide-\[#E5EBEA\]/)
-  assert.match(strengthSource, /clinical \? 'bg-\[#E9EDF1\] text-\[#425166\]' : 'bg-\[#E2F5F1\] text-\[#078C7E\]'/)
+  assert.match(strengthSource, /clinical \? 'bg-\[#E9EDF1\] text-\[#425166\]' : 'bg-\[#E2F5F1\] text-\[#0B6E63\]'/)
   assert.match(strengthSource, /clinical \? '#586779' : '#10B89F'/)
 })
 
@@ -57,7 +58,7 @@ test('authority evidence is presented as a flat clinical record instead of a nes
 
 test('display verdict uses exactly the same risk color as the stamp', () => {
   assert.match(diagnosisSource, /data-diagnosis-verdict/)
-  assert.match(authoritySource, /const riskColor = stampTone\(result\.risk_level\)/)
+  assert.match(authoritySource, /const riskColor = stampTone\(result\.verdict, result\.risk_level\)/)
   assert.match(authoritySource, /data-diagnosis-verdict[^\n]*style=\{\{ color: riskColor \}\}/)
 })
 

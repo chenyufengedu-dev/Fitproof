@@ -1,0 +1,45 @@
+{
+  "doc": "WHO Child Growth Standards",
+  "org": "世界卫生组织 (WHO)",
+  "year": "2006",
+  "url": "https://www.who.int/tools/child-growth-standards",
+  "complete": true,
+  "done_windows": 3,
+  "count": 2,
+  "entries": [
+    {
+      "id": "E-WHOGROWTH-001",
+      "claim": "WHO儿童生长标准的生长曲线图适用于5岁以下（至满60月龄）的男孩和女孩，包括年龄别身长/身高、年龄别体重、身长/身高别体重和年龄别体质指数。",
+      "section": "Other tools",
+      "strength": "背景说明",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "生长曲线",
+        "儿童身高",
+        "儿童体重"
+      ],
+      "source_doc": "WHO Child Growth Standards",
+      "org": "世界卫生组织 (WHO)",
+      "year": "2006",
+      "url": "https://www.who.int/tools/child-growth-standards",
+      "page": "4"
+    },
+    {
+      "id": "E-WHOGROWTH-002",
+      "claim": "WHO儿童生长标准包含六项大运动发育里程碑：独坐、扶站、手膝爬行、扶走、独站和独走。",
+      "section": "Other tools",
+      "strength": "背景说明",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "大运动发育",
+        "学走路",
+        "爬行"
+      ],
+      "source_doc": "WHO Child Growth Standards",
+      "org": "世界卫生组织 (WHO)",
+      "year": "2006",
+      "url": "https://www.who.int/tools/child-growth-standards",
+      "page": "4"
+    }
+  ]
+}

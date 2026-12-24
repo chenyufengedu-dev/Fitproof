@@ -1,0 +1,404 @@
+{
+  "doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+  "org": "中国营养学会 (CNS)",
+  "year": "2022",
+  "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+  "complete": true,
+  "done_windows": 4,
+  "count": 23,
+  "entries": [
+    {
+      "id": "E-YYEWY2022-001",
+      "claim": "婴儿出生后不要喂任何母乳以外的食物，应坚持纯母乳喂养至满6月龄。",
+      "section": "0～6月龄 准则1",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "母乳喂养",
+        "6月龄",
+        "喂水"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "2"
+    },
+    {
+      "id": "E-YYEWY2022-002",
+      "claim": "因特殊情况需要在婴儿满6月龄前添加母乳以外的食物时，应咨询医务人员后谨慎决定。",
+      "section": "0～6月龄 准则1",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "辅食",
+        "6月龄",
+        "母乳喂养"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "2"
+    },
+    {
+      "id": "E-YYEWY2022-003",
+      "claim": "婴儿出生后1小时内应开奶；生后体重下降只要不超过出生体重的7%，就应坚持纯母乳喂养。",
+      "section": "0～6月龄 准则2",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "开奶",
+        "新生儿",
+        "体重下降"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "2"
+    },
+    {
+      "id": "E-YYEWY2022-004",
+      "claim": "婴儿吸吮前不需要过分擦拭或消毒乳房。",
+      "section": "0～6月龄 准则2",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "母乳喂养",
+        "消毒乳房"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "2"
+    },
+    {
+      "id": "E-YYEWY2022-005",
+      "claim": "母乳喂养应按需进行，不要强求喂奶次数和时间，出生后最初阶段每天会在10次以上；哭闹是婴儿表达饥饿的最晚信号。",
+      "section": "0～6月龄 准则3",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "按需喂养",
+        "喂奶次数",
+        "哭闹"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "3"
+    },
+    {
+      "id": "E-YYEWY2022-006",
+      "claim": "纯母乳喂养的婴儿出生后数日开始，每日应补充维生素D 10微克（400 IU）。",
+      "section": "0～6月龄 准则4",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "维生素D",
+        "婴儿",
+        "母乳喂养"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "1-3"
+    },
+    {
+      "id": "E-YYEWY2022-007",
+      "claim": "纯母乳喂养的婴儿不需要补钙。",
+      "section": "0～6月龄 准则4",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "补钙",
+        "婴儿",
+        "母乳喂养"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "3"
+    },
+    {
+      "id": "E-YYEWY2022-008",
+      "claim": "婴儿出生后应注意补充维生素K。",
+      "section": "0～6月龄 准则4",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "维生素K",
+        "新生儿"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "3"
+    },
+    {
+      "id": "E-YYEWY2022-009",
+      "claim": "任何婴儿配方奶都不能与母乳相媲美，只能作为母乳喂养失败后的选择，或母乳不足时的补充。",
+      "section": "0～6月龄 准则5",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "配方奶",
+        "奶粉",
+        "母乳喂养"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "3"
+    },
+    {
+      "id": "E-YYEWY2022-010",
+      "claim": "不要直接用普通液态奶、成人奶粉、普通儿童奶粉、蛋白粉、豆奶粉等喂养6月龄内婴儿。",
+      "section": "0～6月龄 准则5",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "牛奶",
+        "蛋白粉",
+        "豆奶粉",
+        "婴儿"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "3"
+    },
+    {
+      "id": "E-YYEWY2022-011",
+      "claim": "婴儿生长有自身规律，不宜追求参考值上限；6月龄内婴儿应每月测量一次身长、体重和头围。",
+      "section": "0～6月龄 准则6",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "生长发育",
+        "体重",
+        "身长"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "4"
+    },
+    {
+      "id": "E-YYEWY2022-012",
+      "claim": "婴儿满6月龄起必须添加辅食，首先添加肉泥、肝泥、强化铁的婴儿谷粉等富含铁的泥糊状食物；添加过早或过晚都会影响健康。",
+      "section": "7～24月龄 准则1",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "辅食",
+        "6月龄",
+        "铁",
+        "肉泥"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "6"
+    },
+    {
+      "id": "E-YYEWY2022-013",
+      "claim": "婴儿满6月龄后应继续母乳喂养到两岁或以上。",
+      "section": "7～24月龄 准则1",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "母乳喂养",
+        "断奶",
+        "两岁"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "6"
+    },
+    {
+      "id": "E-YYEWY2022-014",
+      "claim": "添加辅食不要盲目回避易过敏食物，1岁内应适时引入各种食物；每次只引入一种新食物。",
+      "section": "7～24月龄 准则2",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "过敏",
+        "辅食",
+        "鸡蛋",
+        "花生"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "6"
+    },
+    {
+      "id": "E-YYEWY2022-015",
+      "claim": "7～12月龄婴儿不建议额外添加盐，13～24月龄幼儿每天盐不超过1.5克。",
+      "section": "7～24月龄 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "盐",
+        "辅食",
+        "婴幼儿"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "5"
+    },
+    {
+      "id": "E-YYEWY2022-016",
+      "claim": "婴幼儿辅食应单独制作，保持食物原味，尽量少加糖、盐及各种调味品，但应含有适量油脂。",
+      "section": "7～24月龄 准则3",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "辅食",
+        "盐",
+        "糖",
+        "调味品",
+        "油脂"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "7"
+    },
+    {
+      "id": "E-YYEWY2022-017",
+      "claim": "喂养婴幼儿应鼓励进食但绝不强迫喂养；进餐时不看电视、不玩玩具，每次进餐不超过20分钟。",
+      "section": "7～24月龄 准则4",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "喂饭",
+        "强迫喂养",
+        "看电视"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "7"
+    },
+    {
+      "id": "E-YYEWY2022-018",
+      "claim": "7～24月龄婴幼儿仍需每日补充维生素D 400 IU；母乳或奶类充足时不需要补钙。",
+      "section": "7～24月龄 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "维生素D",
+        "补钙",
+        "婴幼儿"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "5"
+    },
+    {
+      "id": "E-YYEWY2022-019",
+      "claim": "学龄前儿童每天食盐摄入量：2～3岁应少于2克，4～5岁应少于3克。",
+      "section": "学龄前儿童 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "盐",
+        "学龄前儿童"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "9"
+    },
+    {
+      "id": "E-YYEWY2022-020",
+      "claim": "2～5岁儿童每天宜摄入奶类350～500克。",
+      "section": "学龄前儿童 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "牛奶",
+        "奶类",
+        "学龄前儿童"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "9"
+    },
+    {
+      "id": "E-YYEWY2022-021",
+      "claim": "学龄前儿童应足量饮水、少喝含糖饮料：2～3岁每天饮水600～700毫升，4～5岁每天700～800毫升。",
+      "section": "学龄前儿童 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "喝水",
+        "含糖饮料",
+        "学龄前儿童"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "9"
+    },
+    {
+      "id": "E-YYEWY2022-022",
+      "claim": "2～5岁儿童每天宜摄入蛋类50克、畜禽肉鱼类50～75克。",
+      "section": "学龄前儿童 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "鸡蛋",
+        "肉类",
+        "学龄前儿童"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "9"
+    },
+    {
+      "id": "E-YYEWY2022-023",
+      "claim": "学龄前儿童的饭菜应合理烹调，少用调料、少油炸，并合理选择零食。",
+      "section": "学龄前儿童 核心推荐",
+      "strength": "指南推荐",
+      "topics": [
+        "婴幼儿与儿童喂养",
+        "油炸",
+        "零食",
+        "学龄前儿童"
+      ],
+      "source_doc": "《中国婴幼儿喂养指南（2022）》核心信息_中国居民膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "http://dg.cnsoc.org/article/04/gc5cUak3RhSGheqSaRljnA.html",
+      "page": "10"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ interface LoadingPageProps {
   mode?: 'single' | 'dual'
   /** 分析起始时间戳（由父组件持有，切 Tab 重挂载后进度可续算）。0/缺省时退回本地起点。 */
   startedAt?: number
+  onCancel?: () => void
 }
 
 // 由「已过去的毫秒」推算假进度：与旧的 +4/560ms→56、+2/560ms→88 曲线等价。
@@ -18,8 +19,8 @@ function computeProgress(elapsedMs: number) {
   return Math.min(88, Math.max(18, Math.round(p)))
 }
 
-const STEPS = ['读取视频文字稿与时间点', '抽取争议说法与核心论据', '对照运动医学证据来源', '计算风险边界', '生成 FitProof 核验报告']
-const STEP_SHORT_NAMES = ['提取观点', '交叉验证', '验证证据', '风险判断', '生成报告']
+const STEPS = ['获取视频内容', '转写视频口播', '查看画面文字', '拆出健康说法', '整理说法清单']
+const STEP_SHORT_NAMES = ['获取视频', '转写口播', '查看画面', '拆出说法', '整理清单']
 
 const KNOWLEDGE_CARDS = [
   {
@@ -48,7 +49,7 @@ const KNOWLEDGE_CARDS = [
   },
 ]
 
-export default function LoadingPage({ topic, mode = 'dual', startedAt }: LoadingPageProps) {
+export default function LoadingPage({ topic, mode = 'dual', startedAt, onCancel }: LoadingPageProps) {
   // startedAt 为 0/缺省时退回「本次挂载时刻」，行为与旧版一致
   const startRef = useRef<number>(startedAt && startedAt > 0 ? startedAt : Date.now())
   if (startedAt && startedAt > 0) startRef.current = startedAt
@@ -149,15 +150,16 @@ export default function LoadingPage({ topic, mode = 'dual', startedAt }: Loading
     <main className="h-[calc(100dvh-54px)] overflow-hidden select-none bg-[#F4FCFA] px-3 py-2">
       <section className="mx-auto flex h-full w-full max-w-[520px] flex-col overflow-hidden rounded-[28px] border border-white/80 bg-white px-5 py-4 shadow-[0_18px_52px_rgba(18,116,103,0.10)]">
         <header className="flex items-center justify-between">
-          <span className="text-[22px] font-black tracking-[-0.04em] text-[#069F8E]">FitProof</span>
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#EAF8F5] px-3.5 py-1.5 text-[13px] font-bold text-[#078C7E]">
+          <span className="text-[20px] font-black tracking-[-0.04em] text-[#069F8E]">FitProof</span>
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#EAF8F5] px-3.5 py-1.5 text-[13px] font-bold text-[#0B6E63]">
             <span className="fitproof-status-breathe h-2.5 w-2.5 rounded-full bg-[#15BDAE]" />分析中
           </span>
+          {onCancel && <button type="button" onClick={onCancel} className="order-first min-h-8 rounded-full px-2 text-[13px] font-semibold text-slate-600">取消</button>}
         </header>
 
         <section className="mt-3 shrink-0 text-center">
           <h1 className="text-[clamp(22px,6.5vw,28px)] font-black tracking-[-0.04em] text-[#163848]">{headline}</h1>
-          <p className="mt-1.5 text-[13px] font-medium text-[#60768B]">正在等待本次核验的真实结果</p>
+          <p className="mt-1.5 text-[13px] font-medium text-[#60768B]">通常需要一两分钟，进度为估算</p>
         </section>
 
         <section className="relative mt-3 h-[132px] shrink-0 overflow-hidden" aria-label="FitProof 小猫正在沿分析路径奔跑">
@@ -173,10 +175,10 @@ export default function LoadingPage({ topic, mode = 'dual', startedAt }: Loading
         </section>
 
         <section className="mt-2 shrink-0">
-          <div className="flex items-center justify-between gap-3"><p className="text-[14px] font-black text-[#163848]">{STEPS[activeStep]}中…</p><span className="text-[16px] font-black text-[#0AB39F]">{progress}%</span></div>
+          <div className="flex items-center justify-between gap-3"><p className="text-[15px] font-black text-[#163848]">{STEPS[activeStep]}中…</p><span className="text-[16px] font-black text-[#0AB39F]">{progress}%</span></div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#E1F4F0]"><span className="block h-full rounded-full bg-[linear-gradient(90deg,#08B9A5,#08A98E)] transition-[width] duration-500" style={{ width: `${progress}%` }} /></div>
           <div className="relative mt-4 flex items-start justify-between before:absolute before:left-0 before:right-0 before:top-[9px] before:h-px before:bg-[#D8F0EC]">
-            {STEP_SHORT_NAMES.map((name, index) => <div key={name} className={`relative z-10 flex flex-col text-center ${index === 0 ? 'items-start text-left' : index === STEP_SHORT_NAMES.length - 1 ? 'items-end text-right' : 'items-center'}`}><span className="grid h-[18px] w-[18px] place-items-center rounded-full border-2 border-[#D8E1E8] bg-white text-[8px] font-black text-[#08B9A5]">{index < activeStep ? '✓' : index === activeStep ? '●' : '•'}</span><span className="mt-1 text-[8px] font-bold leading-tight text-[#079B8B]">{name}</span></div>)}
+            {STEP_SHORT_NAMES.map((name, index) => <div key={name} className={`relative z-10 flex flex-col text-center ${index === 0 ? 'items-start text-left' : index === STEP_SHORT_NAMES.length - 1 ? 'items-end text-right' : 'items-center'}`}><span className="grid h-[18px] w-[18px] place-items-center rounded-full border-2 border-[#D8E1E8] bg-white text-[12px] font-black text-[#08B9A5]">{index < activeStep ? '✓' : index === activeStep ? '●' : '•'}</span><span className="mt-1 text-[12px] font-bold leading-tight text-[#079B8B]">{name}</span></div>)}
           </div>
         </section>
 
@@ -210,7 +212,7 @@ export default function LoadingPage({ topic, mode = 'dual', startedAt }: Loading
           }}
           onPointerCancel={() => finishKnowledgeDrag(true)}
         >
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#E7F8F4] px-2 py-1 text-[10px] font-bold text-[#079B8B]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#E7F8F4] px-2 py-1 text-[12px] font-bold text-[#079B8B]">
             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8.5 15.5c-1.3-.9-2.2-2.4-2.2-4.1a5.7 5.7 0 0 1 11.4 0c0 1.7-.9 3.2-2.2 4.1-.8.6-1.2 1.3-1.3 2.1H9.8c-.1-.8-.5-1.5-1.3-2.1Z" strokeLinejoin="round" /><path d="M9.5 20h5M12 2v2" strokeLinecap="round" /></svg>
             小知识
           </span>
@@ -226,8 +228,8 @@ export default function LoadingPage({ topic, mode = 'dual', startedAt }: Loading
                 <div key={`${card.title}-${slot}`} className="flex w-1/3 shrink-0 items-start gap-3 px-px">
                   <img src={card.image} alt={card.alt} loading="eager" decoding="async" draggable={false} className="h-[62px] w-[62px] shrink-0 rounded-[13px] bg-white object-cover shadow-[0_6px_15px_rgba(18,116,103,.07)]" />
                   <div className="min-w-0 flex-1 pt-0.5">
-                    <p className="text-[14px] font-black leading-snug text-[#101C2C]">{card.title}</p>
-                    <p className="mt-0.5 line-clamp-2 text-[10px] leading-[1.4] text-[#26384A]">{card.body}</p>
+                    <p className="text-[15px] font-black leading-snug text-[#101C2C]">{card.title}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[12px] leading-[1.4] text-[#26384A]">{card.body}</p>
                   </div>
                 </div>
               ))}
@@ -236,7 +238,7 @@ export default function LoadingPage({ topic, mode = 'dual', startedAt }: Loading
           <div className="mt-1.5 flex justify-center gap-1" aria-label="小知识轮播进度">{KNOWLEDGE_CARDS.map((card, index) => <span key={card.title} className={`fitproof-knowledge-dot ${index === knowledgeIndex ? 'fitproof-knowledge-dot-active' : ''}`} />)}</div>
         </section>
 
-        <p className="mt-2 flex shrink-0 items-center justify-center gap-1.5 text-center text-[10px] text-[#92A2B5]">
+        <p className="mt-2 flex shrink-0 items-center justify-center gap-1.5 text-center text-[12px] text-[#92A2B5]">
           <svg className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M10 2.5 4 5v4.5c0 3.6 2.5 6.9 6 8 3.5-1.1 6-4.4 6-8V5l-6-2.5Z" strokeLinejoin="round" /><path d="m7.3 10 1.8 1.8 3.8-3.8" strokeLinecap="round" /></svg>
           分析结果仅供参考，不能替代专业医疗建议
         </p>

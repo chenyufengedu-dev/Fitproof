@@ -1,0 +1,62 @@
+{
+  "doc": "Nutrition counselling for adolescents and adults with HIV/AIDS",
+  "org": "世界卫生组织 (WHO)",
+  "year": "",
+  "url": "https://www.who.int/tools/elena/interventions/nutrition-hiv",
+  "complete": true,
+  "done_windows": 2,
+  "count": 3,
+  "entries": [
+    {
+      "id": "E-WHONUTHIV-001",
+      "claim": "体重下降和营养不良在HIV感染者中很常见，可能加速疾病进展、增加患病并降低生存率。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "HIV",
+        "艾滋病",
+        "营养不良",
+        "体重下降"
+      ],
+      "source_doc": "Nutrition counselling for adolescents and adults with HIV/AIDS",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/nutrition-hiv",
+      "page": "1"
+    },
+    {
+      "id": "E-WHONUTHIV-002",
+      "claim": "对于青少年和成人HIV感染者的营养咨询，WHO认为仍需更多研究，尚未提出具体建议。",
+      "section": "WHO Recommendations",
+      "strength": "背景说明",
+      "topics": [
+        "WHO营养干预",
+        "HIV",
+        "营养咨询"
+      ],
+      "source_doc": "Nutrition counselling for adolescents and adults with HIV/AIDS",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/nutrition-hiv",
+      "page": "2"
+    },
+    {
+      "id": "E-WHONUTHIV-003",
+      "claim": "无论是否感染HIV，充足的营养对健康和生存都至关重要，而均衡健康的饮食是获得充足营养的最佳方式。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "均衡饮食",
+        "营养",
+        "HIV"
+      ],
+      "source_doc": "Nutrition counselling for adolescents and adults with HIV/AIDS",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/nutrition-hiv",
+      "page": "2"
+    }
+  ]
+}

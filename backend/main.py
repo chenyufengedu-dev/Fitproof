@@ -5,11 +5,14 @@ import asyncio
 import base64
 import tempfile
 import subprocess
+import threading
 import traceback
 import time
 from datetime import datetime, timezone
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
+from contextvars import ContextVar, copy_context
 from typing import Any
 
 import requests
@@ -25,24 +28,55 @@ try:
 except ImportError:
     from backend import evidence_store
 
+try:
+    from content_router import (
+        build_metadata_route_prompt,
+        ContentRoutingError,
+        build_content_route_prompt,
+        metadata_precheck,
+        normalize_content_route,
+        normalize_metadata_route,
+    )
+except ImportError:
+    from backend.content_router import (
+        build_metadata_route_prompt,
+        ContentRoutingError,
+        build_content_route_prompt,
+        metadata_precheck,
+        normalize_content_route,
+        normalize_metadata_route,
+    )
+
+try:
+    from douyin_links import extract_douyin_video_url
+except ImportError:
+    from backend.douyin_links import extract_douyin_video_url
+
+try:
+    from ttl_cache import TTLCache
+    from rate_limit import RateLimitMiddleware
+except ImportError:
+    from backend.ttl_cache import TTLCache
+    from backend.rate_limit import RateLimitMiddleware
+
 load_dotenv()
 
 TIKHUB_TOKEN = os.getenv("TIKHUB_TOKEN", "")
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-v4-pro")
 DEEPSEEK_FAST_MODEL = os.getenv("DEEPSEEK_FAST_MODEL", "deepseek-v4-flash")
 DEEPSEEK_REASONING_MODEL = os.getenv("DEEPSEEK_REASONING_MODEL", "deepseek-v4-pro")
 DASHSCOPE_ASR_MODEL = os.getenv("DASHSCOPE_ASR_MODEL", "paraformer-v2")
 DASHSCOPE_ASR_SAMPLE_RATE = int(os.getenv("DASHSCOPE_ASR_SAMPLE_RATE", "16000"))
 DASHSCOPE_ASR_WAIT_TIMEOUT = int(os.getenv("DASHSCOPE_ASR_WAIT_TIMEOUT", "120"))
 DASHSCOPE_BASE_URL = os.getenv("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
-DASHSCOPE_VL_MODEL = os.getenv("DASHSCOPE_VL_MODEL", "qwen3-vl-flash")
+# 旧的 qwen3-vl-flash 已被阿里云下线（返回 404 Model not exist）
+DASHSCOPE_VL_MODEL = os.getenv("DASHSCOPE_VL_MODEL", "qwen3.8-flash")
 MEDIA_FETCH_ORDER = os.getenv("MEDIA_FETCH_ORDER", "tikhub,upload")
 
 # 关键帧多模态：默认开启，可在 .env 设 ENABLE_KEYFRAMES=0 关闭
 ENABLE_KEYFRAMES = os.getenv("ENABLE_KEYFRAMES", "1") not in ("0", "false", "False", "")
-ENABLE_KEYFRAME_GATE = os.getenv("ENABLE_KEYFRAME_GATE", "1") not in ("0", "false", "False", "")
 KEYFRAME_INTERVAL = int(os.getenv("KEYFRAME_INTERVAL", "5"))
 KEYFRAME_MAX = int(os.getenv("KEYFRAME_MAX", os.getenv("MAX_KEYFRAMES", "8")))
 KEYFRAME_SAMPLE_LIMIT = int(os.getenv("KEYFRAME_SAMPLE_LIMIT", "120"))
@@ -57,19 +91,25 @@ KEYFRAME_GRAB_WORKERS = int(os.getenv("KEYFRAME_GRAB_WORKERS", "3"))
 # 超时只在异常时起作用，给足余量；太小会让慢机器静默丢帧（正常一帧约 0.5s）。
 KEYFRAME_FFMPEG_TIMEOUT = int(os.getenv("KEYFRAME_FFMPEG_TIMEOUT", "20"))
 KEYFRAME_GRAB_RETRIES = int(os.getenv("KEYFRAME_GRAB_RETRIES", "1"))
+# 转写少于这么多字，视为几乎没有口播
+MIN_SPEECH_CHARS = 20
 KEYFRAME_OCR_FALLBACK = os.getenv("KEYFRAME_OCR_FALLBACK", "0") in ("1", "true", "True")
 MAX_KEYFRAMES = KEYFRAME_MAX
 
-PRESETS_DIR = os.path.join(os.path.dirname(__file__), "presets")
 
-app = FastAPI(title="观点地图 API")
+app = FastAPI(title="FitProof API")
+# 允许哪些前端域名调用：部署时在 .env 设 ALLOWED_ORIGINS=http://你的IP,https://你的域名（逗号分隔）。
+# 不设时放开给所有来源（本地开发方便）；前端不用 cookie，所以不开 allow_credentials。
+_allowed_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()] or ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+# 限流放在 CORS 之后添加 → 在外层先执行；被限流的请求不会进到任何模型调用
+app.add_middleware(RateLimitMiddleware)
 
 # 知识库目录接口独立在 knowledge.py，这里只挂载
 from knowledge import router as knowledge_router  # noqa: E402
@@ -119,7 +159,8 @@ def get_llm_client() -> OpenAI:
         _llm_client = OpenAI(
             api_key=DEEPSEEK_API_KEY,
             base_url=DEEPSEEK_BASE_URL,
-            max_retries=3,
+            # 重试统一由 llm_chat 负责；两层都重试会相乘，服务卡住时最长要等十几分钟
+            max_retries=0,
             timeout=60,
         )
     return _llm_client
@@ -143,6 +184,45 @@ def get_dashscope_vl_client() -> OpenAI:
 # 注意：deepseek-v4-pro 是「推理模型」，会先消耗 token 做隐藏推理(reasoning_content)，
 # 之后才输出 content。max_tokens 给太小会导致 content 为空（finish_reason=length），
 # 因此所有调用都要给足额度（推理预算 + 答案预算）。
+# 用户取消分析后，后台线程停不下来，但可以不再发起新的付费调用。
+_cancel_flag: ContextVar[threading.Event | None] = ContextVar("cancel_flag", default=None)
+
+
+class RequestCancelled(BaseException):
+    """继承 BaseException：流程里到处是「失败就换个办法」的 except Exception，取消不能被它们接住。"""
+
+
+def stop_if_cancelled() -> None:
+    """放在每个付费调用前面。"""
+    flag = _cancel_flag.get()
+    if flag is not None and flag.is_set():
+        raise RequestCancelled()
+
+
+async def run_until_disconnect(request: Request, func, *args):
+    """在线程里执行 func；期间用户断开（点了取消或关了页面）就通知它停下。"""
+    async def wait_for_disconnect():
+        # 不能轮询 request.is_disconnected()：隔着限流中间件，它永远返回 False
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+
+    flag = threading.Event()
+    token = _cancel_flag.set(flag)
+    task = asyncio.create_task(asyncio.to_thread(func, *args))
+    _cancel_flag.reset(token)
+    watcher = asyncio.create_task(wait_for_disconnect())
+    try:
+        await asyncio.wait({task, watcher}, return_when=asyncio.FIRST_COMPLETED)
+        if task.done() or watcher.exception():
+            return await task
+    finally:
+        watcher.cancel()
+    flag.set()
+    task.add_done_callback(lambda done: done.cancelled() or done.exception())
+    print("[analyze] 用户已取消，不再继续分析")
+    raise HTTPException(status_code=499, detail="已取消")
+
+
 def llm_chat(
     prompt: str,
     max_tokens: int = 8192,
@@ -161,21 +241,24 @@ def llm_chat(
         kwargs["response_format"] = {"type": "json_object"}
     last_err = None
     for attempt in range(retries):
+        stop_if_cancelled()
         try:
             resp = client.chat.completions.create(**kwargs)
             return resp.choices[0].message.content or ""
         except Exception as e:
             last_err = e
             print(f"[llm] 第 {attempt + 1}/{retries} 次调用失败: {str(e)[:120]}")
+            # 密钥错误、余额不足、参数错误，重试也不会好
+            if getattr(e, "status_code", None) in (400, 401, 402, 403, 404, 422):
+                break
+            if attempt < retries - 1:
+                time.sleep(2 ** attempt)
     raise RuntimeError(f"DeepSeek 调用失败（已重试 {retries} 次）: {last_err}")
 
 
 # ---------------------------------------------------------------------------
 # Request models
 # ---------------------------------------------------------------------------
-class AnalyzeRequest(BaseModel):
-    links: list[str]
-    topic: str = ""
 
 
 class AnalyzeSingleRequest(BaseModel):
@@ -206,18 +289,22 @@ class ChatMessage(BaseModel):
     content: str
 
 
-class FollowupRequest(BaseModel):
-    analysis: dict
-    question: str
-    history: list[ChatMessage] = []
-
-
 class FollowupSingleRequest(BaseModel):
     reference: dict = Field(default_factory=dict)
     topic: str = ""
     claims: list[dict] = Field(default_factory=list)
     question: str
     history: list[ChatMessage] = Field(default_factory=list)
+
+
+def require_douyin_video_link(value: str) -> str:
+    link = extract_douyin_video_url(value)
+    if not link:
+        raise HTTPException(
+            status_code=400,
+            detail="这不是具体的抖音视频链接，请粘贴视频分享链接或 /video/数字ID 地址",
+        )
+    return link
 
 
 # ---------------------------------------------------------------------------
@@ -244,6 +331,22 @@ def extract_aweme_id(url: str) -> str | None:
     return m.group(1) if m else None
 
 
+def music_is_video_voice(detail: dict, duration: float | None) -> bool:
+    """「配乐」是不是这条视频自己的声音。
+
+    抖音把音频统一放在 music 字段：作者没配乐时，它就是视频原声；配了歌，它就是那首歌，
+    拿去转写只会得到歌词。用了别人的原声时也不是本视频的声音，所以还要核对作者和时长。
+    """
+    music = detail.get("music") or {}
+    if not ((music.get("play_url") or {}).get("uri")) or music.get("is_original_sound") is False:
+        return False
+    owner, author = music.get("owner_id"), (detail.get("author") or {}).get("uid")
+    if owner and author and str(owner) != str(author):
+        return False
+    length = music.get("duration")
+    return not (length and duration) or abs(float(length) - float(duration)) <= 2
+
+
 def fetch_video_detail(aweme_id: str) -> dict:
     headers = {"Authorization": f"Bearer {TIKHUB_TOKEN}"}
     params = {"aweme_id": aweme_id}
@@ -256,11 +359,11 @@ def fetch_video_detail(aweme_id: str) -> dict:
     resp.raise_for_status()
     detail = resp.json()["data"]["aweme_detail"]
     title = detail.get("item_title") or detail.get("desc") or "未命名视频"
+    description = str(detail.get("desc") or "").strip()
     author_data = detail.get("author") or {}
     author = author_data.get("nickname") or "作者未标注"
     avatar_urls = (author_data.get("avatar_thumb") or {}).get("url_list") or []
     author_avatar_url = next((url for url in avatar_urls if isinstance(url, str) and url.startswith(("http://", "https://"))), None)
-    audio_url = detail["music"]["play_url"]["uri"]
     video_obj = detail.get("video", {}) or {}
     video_urls = (video_obj.get("play_addr", {}) or {}).get("url_list") or []
     video_url = video_urls[0] if video_urls else None
@@ -279,6 +382,10 @@ def fetch_video_detail(aweme_id: str) -> dict:
     duration = None
     if isinstance(duration_raw, (int, float)) and duration_raw > 0:
         duration = float(duration_raw) / 1000 if duration_raw > 1000 else float(duration_raw)
+    voice_in_music = music_is_video_voice(detail, duration)
+    # 不是原声就直接转写视频本身（云端识别支持视频地址）；连视频地址都没有时才勉强用配乐
+    use_video_track = not voice_in_music and bool(video_url)
+    audio_url = video_url if use_video_track else ((detail.get("music") or {}).get("play_url") or {}).get("uri")
     published_at = None
     try:
         created_at = float(detail.get("create_time"))
@@ -288,9 +395,12 @@ def fetch_video_detail(aweme_id: str) -> dict:
         pass
     return {
         "title": title,
+        "description": description,
         "author": author,
         "author_avatar_url": author_avatar_url,
         "audio_url": audio_url,
+        "audio_is_video": use_video_track,
+        "background_music": not voice_in_music,
         "video_url": video_url,
         "cover_url": cover_url,
         "duration": duration,
@@ -513,38 +623,75 @@ def transcribe_dashscope(path: str, audio_url: str | None = None) -> tuple[str, 
 
     if path and os.path.exists(path):
         try:
-            print("[asr] dashscope 录音文件识别：尝试本地文件路径")
-            return _transcribe_dashscope_recorded(Transcription, [path], api_key)
+            # 云端读不到本机路径，必须先传到 DashScope 的临时存储（48 小时后自动删除）
+            print("[asr] dashscope 录音文件识别：上传本地音频")
+            return _transcribe_dashscope_recorded(Transcription, [_upload_audio_to_dashscope(path, api_key)], api_key)
         except Exception as exc:
-            last_err = exc
-            print(f"[asr] dashscope 本地文件提交失败，回退 local Whisper: {str(exc)[:200]}")
-            return transcribe_local(path)
+            print(f"[asr] dashscope 本地文件转写失败，回退 local Whisper: {str(exc)[:200]}")
+            try:
+                return transcribe_local(path)
+            except ImportError:
+                # 没装 Whisper：报出真正的原因，而不是「缺少 whisper」
+                raise RuntimeError(f"DashScope ASR 失败: {exc}") from exc
 
     if last_err:
         raise RuntimeError(f"DashScope ASR 失败且无本地音频可回退: {last_err}") from last_err
     raise RuntimeError("DashScope ASR 需要 audio_url 或本地音频路径")
 
 
+def _upload_audio_to_dashscope(path: str, api_key: str) -> str:
+    from dashscope.utils.oss_utils import OssUtils
+
+    file_url, _certificate = OssUtils.upload(
+        model=os.getenv("DASHSCOPE_ASR_MODEL", DASHSCOPE_ASR_MODEL), file_path=path, api_key=api_key
+    )
+    return file_url
+
+
+def retry_on_network_error(action, attempts: int = 4):
+    """断网抖动时重试同一个查询。只用于查询，不用于会重复计费的提交。"""
+    for attempt in range(attempts):
+        try:
+            return action()
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            if attempt == attempts - 1:
+                raise
+            print(f"[network] 第 {attempt + 1}/{attempts} 次失败，重试: {str(exc)[:120]}")
+            time.sleep(2 ** attempt)
+
+
 def _transcribe_dashscope_recorded(Transcription: Any, file_urls: list[str], api_key: str) -> tuple[str, list[dict]]:
+    extra = {}
+    if any(url.startswith("oss://") for url in file_urls):
+        extra["headers"] = {"X-DashScope-OssResourceResolve": "enable"}
+    stop_if_cancelled()
     task = Transcription.async_call(
         model=os.getenv("DASHSCOPE_ASR_MODEL", DASHSCOPE_ASR_MODEL),
         file_urls=file_urls,
         api_key=api_key,
         language_hints=["zh", "en"],
         timestamp_alignment_enabled=True,
+        **extra,
     )
     _raise_for_dashscope_response(task, "提交")
-    result = Transcription.wait(
+    # 任务已经提交并计费，断网时接着查同一个任务，不要整条作废
+    result = retry_on_network_error(lambda: Transcription.wait(
         task,
         api_key=api_key,
         wait_timeout=int(os.getenv("DASHSCOPE_ASR_WAIT_TIMEOUT", str(DASHSCOPE_ASR_WAIT_TIMEOUT))),
-    )
+    ))
     _raise_for_dashscope_response(result, "轮询")
     payload = _dashscope_transcription_payload(result)
     text, segments = _extract_dashscope_text_and_segments(payload)
     if not text:
-        raise RuntimeError("DashScope 录音文件识别未返回可用文本")
+        # 纯音乐或静音的视频就是没有口播，不是出错
+        print("[asr] 没有识别到人声")
+        return "", []
     return text, segments
+
+
+# 云端用「失败」表示「没听到人说话」
+ASR_NO_SPEECH_CODES = {"SUCCESS_WITH_NO_VALID_FRAGMENT", "ASR_RESPONSE_HAVE_NO_WORDS"}
 
 
 def _raise_for_dashscope_response(response: Any, stage: str) -> None:
@@ -562,24 +709,30 @@ def _dashscope_transcription_payload(result: Any) -> Any:
         if isinstance(results, list):
             payloads = []
             errors = []
+            no_speech = False
             for item in results:
                 if not isinstance(item, dict):
                     continue
                 status = str(item.get("subtask_status") or item.get("status") or "").upper()
+                if item.get("code") in ASR_NO_SPEECH_CODES:
+                    no_speech = True
+                    continue
                 if status and status not in ("SUCCEEDED", "SUCCESS"):
-                    errors.append(item.get("message") or item.get("error_message") or status)
+                    errors.append(" ".join(str(item[k]) for k in ("code", "message", "error_message") if item.get(k)) or status)
                     continue
                 url = item.get("transcription_url") or item.get("url")
                 if url:
-                    resp = requests.get(url, timeout=30)
+                    resp = retry_on_network_error(lambda: requests.get(url, timeout=30))
                     resp.raise_for_status()
                     payloads.extend(_normalize_dashscope_transcripts(resp.json()))
             if payloads:
                 return {"transcripts": payloads}
             if errors:
                 raise RuntimeError(f"DashScope 子任务失败: {'; '.join(str(e) for e in errors)}")
+            if no_speech:
+                return {"transcripts": []}
         if output.get("transcription_url"):
-            resp = requests.get(output["transcription_url"], timeout=30)
+            resp = retry_on_network_error(lambda: requests.get(output["transcription_url"], timeout=30))
             resp.raise_for_status()
             return resp.json()
     return output
@@ -697,8 +850,9 @@ def clean_transcript(raw_text: str) -> str:
     )
     try:
         # 清洗是机械的加标点/纠错，用快模型即可（不用推理模型，省一半时间）
-        cleaned = llm_chat(prompt, max_tokens=4096, model=DEEPSEEK_FAST_MODEL).strip()
-        return cleaned if cleaned else raw_text
+        cleaned = llm_chat(prompt, max_tokens=8192, model=DEEPSEEK_FAST_MODEL).strip()
+        # 长视频可能被截断：去口头语不会少掉四成内容，少太多就用原文，别丢掉后半段的说法
+        return cleaned if len(cleaned) >= len(raw_text) * 0.6 else raw_text
     except Exception as e:
         print(f"[clean] 清洗失败，退回原始转写: {str(e)[:120]}")
         return raw_text
@@ -725,17 +879,23 @@ def keyframe_budget(duration: float | None) -> int:
     return max(1, min(KEYFRAME_HARD_CAP, KEYFRAME_MAX + KEYFRAME_PER_MIN * int(duration_sec // 60)))
 
 
+def dense_keyframe_budget(duration: float | None) -> int:
+    """靠字幕讲内容的视频，字幕两三秒一换，要抽得更密；仍受总上限约束。"""
+    return max(keyframe_budget(duration), min(KEYFRAME_HARD_CAP, int(float(duration or 0) / 2.5)))
+
+
 def pick_keyframe_times(
     segments: list[dict] | None,
     interval: int | None = None,
     sample_limit: int | None = None,
     duration: float | None = None,
+    dense: bool = False,
 ) -> list[dict]:
     """在全片时长内均匀采样；抽帧失败由调用方按 best-effort 处理。"""
     duration_sec = estimate_video_duration(segments, duration=duration)
     if duration_sec <= 0:
         return []
-    target = keyframe_budget(duration_sec)
+    target = dense_keyframe_budget(duration_sec) if dense else keyframe_budget(duration_sec)
     times = [duration_sec * (i + 0.5) / target for i in range(target)]
     print(f"[keyframe] 定时采样 {len(times)} 个时间点: {times}")
     return [{"time": t} for t in times]
@@ -846,9 +1006,12 @@ def _image_data_url(path: str) -> str:
 
 def describe_frame(path: str) -> str:
     """用 Qwen-VL 解读单帧；无关画面按提示返回“无”。"""
+    stop_if_cancelled()
     client = get_dashscope_vl_client()
     prompt = (
         "描述这帧里与健康说法相关的信息——文字/表格数据/图表趋势/动作示范；"
+        "画面上有字幕或标注时，先逐字抄下来，再用一句话描述画面；"
+        "只写画面里看得到的，不解释、不评价、不补充功效；"
         "若只是人脸、转场、与健康无关，只回“无”。"
     )
     resp = client.chat.completions.create(
@@ -863,7 +1026,8 @@ def describe_frame(path: str) -> str:
             }
         ],
         temperature=0.1,
-        max_tokens=512,
+        max_tokens=1024,
+        extra_body={"enable_thinking": False},
     )
     return (resp.choices[0].message.content or "").strip()
 
@@ -958,11 +1122,14 @@ def _describe_frames_parallel(frames: list[dict]) -> list[dict]:
         return []
     workers = min(KEYFRAME_WORKERS, max(1, len(frames)))
 
+    failures: list[str] = []
+
     def one(frame: dict) -> dict | None:
         try:
             text = describe_frame(frame["path"])
         except Exception as e:
             print(f"[keyframe] t={frame['time']}s 视觉解读失败，跳过: {e}")
+            failures.append(str(e))
             if not KEYFRAME_OCR_FALLBACK:
                 return None
             try:
@@ -980,7 +1147,8 @@ def _describe_frames_parallel(frames: list[dict]) -> list[dict]:
 
     out = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(one, frame) for frame in frames]
+        # 新线程默认拿不到取消标记，要连同上下文一起带过去
+        futures = [pool.submit(copy_context().run, one, frame) for frame in frames]
         for future in as_completed(futures):
             try:
                 item = future.result()
@@ -988,29 +1156,61 @@ def _describe_frames_parallel(frames: list[dict]) -> list[dict]:
                     out.append(item)
             except Exception as e:
                 print(f"[keyframe] 并行视觉解读失败: {e}")
+    if failures and len(failures) == len(frames):
+        print(f"[keyframe] 全部 {len(frames)} 帧都解读失败，请检查 DASHSCOPE_VL_MODEL 和密钥: {failures[0][:200]}")
     return sorted(out, key=lambda item: item["time"])
 
 
-def should_describe_keyframes(clean_text: str) -> tuple[bool, str]:
-    """用快模型激进判断转写是否需要画面核验；失败时保守保留视觉。"""
-    prompt = f"""你是健康视频画面核验闸门。根据下面的语音转录，严格输出 JSON：
-{{"need_visual": true 或 false, "reason": "不超过20字的理由"}}
+def route_video_content(
+    media: dict,
+    clean_text: str,
+    keyframes: list[dict] | None = None,
+) -> dict:
+    """Route a video using grounded title, transcript, and optional visual evidence."""
+    prompt = build_content_route_prompt(media, clean_text, keyframes)
+    source_text = "\n".join(
+        [
+            str(media.get("title") or ""),
+            str(media.get("description") or ""),
+            clean_text,
+            *[str(item.get("screen_text") or "") for item in (keyframes or [])],
+        ]
+    )
+    for attempt in range(2):
+        raw = llm_chat(prompt, max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
+        try:
+            return normalize_content_route(parse_json_loose(raw), source_text)
+        except ContentRoutingError as exc:
+            # 偶发的格式错误再问一次就好，不值得让整条视频失败
+            if attempt == 1:
+                raise
+            print(f"[content-route] 返回不合规，重试一次: {exc}")
+    raise AssertionError("unreachable")
 
-这是激进省时策略：只有转录中出现明确需要看画面的线索才填 true，例如“看这张图/如图/报告单/化验单/成分表/配料表/数据/数值/百分比/图表/趋势/示范动作”。
-普通口播、泛泛提及健康知识、没有明确画面线索时一律填 false。不要猜测视频可能有画面，不要输出 JSON 以外内容。
 
-转录：
-{clean_text}"""
+def route_video_metadata(media: dict) -> dict | None:
+    """Conservatively stop obvious non-health media before ASR; fail open."""
+    deterministic = metadata_precheck(media)
+    if deterministic is not None:
+        return deterministic
+    if str(media.get("source") or "").lower() == "upload":
+        return None
+    source_text = "\n".join(
+        str(media.get(key) or "") for key in ("title", "description", "category")
+    )
+    if not source_text.strip():
+        return None
     try:
-        raw = llm_chat(prompt, max_tokens=256, json_mode=True, model=DEEPSEEK_FAST_MODEL)
-        data = parse_json_loose(raw)
-        if not isinstance(data, dict) or not isinstance(data.get("need_visual"), bool):
-            return True, "闸门返回解析失败，保守保留视觉"
-        reason = str(data.get("reason") or "模型未提供理由").strip()[:80]
-        return data["need_visual"], reason
-    except Exception as e:
-        print(f"[keyframe-gate] 调用失败，保守保留视觉: {str(e)[:160]}")
-        return True, "闸门调用异常，保守保留视觉"
+        raw = llm_chat(
+            build_metadata_route_prompt(media),
+            max_tokens=8192,
+            json_mode=True,
+            model=DEEPSEEK_FAST_MODEL,
+        )
+        return normalize_metadata_route(parse_json_loose(raw), source_text)
+    except Exception as exc:
+        print(f"[metadata-route] 无法可靠提前判断，进入深度路由: {str(exc)[:160]}")
+        return None
 
 
 def sample_keyframes(
@@ -1020,11 +1220,14 @@ def sample_keyframes(
     duration: float | None = None,
     max_frames: int | None = None,
     phash_threshold: int | None = None,
+    dense: bool = False,
 ) -> list[dict]:
     """仅做定时采样、抽帧和去重；调用方负责视觉解读与清理临时帧。"""
     duration_sec = estimate_video_duration(segments or [], duration=duration)
-    max_frames = max(1, int(max_frames)) if max_frames is not None else keyframe_budget(duration_sec)
-    picks = pick_keyframe_times(segments or [], duration=duration)
+    if max_frames is None:
+        max_frames = dense_keyframe_budget(duration_sec) if dense else keyframe_budget(duration_sec)
+    max_frames = max(1, int(max_frames))
+    picks = pick_keyframe_times(segments or [], duration=duration, dense=dense)
     grabbed = _grab_frames_parallel(video_ref, picks)
     deduped_all = dedupe_frames_by_phash(grabbed, threshold=phash_threshold)
     deduped = deduped_all[:max_frames]
@@ -1067,6 +1270,15 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
     else:
         full_url = media.get("url") or link or ""
 
+    def fetch_audio_file() -> str:
+        if not media.get("audio_is_video"):
+            return download_mp3(media["audio_url"])
+        video_path = download_video(media["audio_url"])
+        try:
+            return extract_audio_from_video(video_path)
+        finally:
+            remove_file_quietly(video_path)
+
     def run_audio_line() -> tuple[str, list[dict], str]:
         mp3_path = ""
         audio_path = media.get("audio_path")
@@ -1078,13 +1290,13 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
                 raw, segs = transcribe("", audio_url=audio_url)
             except Exception as e:
                 print(f"[asr] URL 直传失败，下载音频后重试/回退: {str(e)[:200]}")
-                mp3_path = download_mp3(audio_url)
+                mp3_path = fetch_audio_file()
                 try:
                     raw, segs = transcribe(mp3_path)
                 finally:
                     remove_file_quietly(mp3_path)
         elif audio_url:
-            mp3_path = download_mp3(audio_url)
+            mp3_path = fetch_audio_file()
             try:
                 raw, segs = transcribe(mp3_path)
             finally:
@@ -1103,7 +1315,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
             print(f"[extract] 视频{index} 清洗后 clean_text={len(cleaned)} 字")
         return cleaned, segs, raw
 
-    def grab_and_sample() -> list[dict]:
+    def grab_and_sample(dense: bool) -> list[dict]:
         """下载/定位视频并抽帧去重。仅在确实需要画面（视觉解读，或无现成封面兜底）时才调。"""
         video_ref = media.get("video_path")
         temp_video_path = ""
@@ -1115,7 +1327,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
                 temp_video_path = download_video(video_url)
                 video_ref = temp_video_path
             duration_segment = [{"start": float(media["duration"])}] if media.get("duration") else []
-            return sample_keyframes(video_ref, duration_segment)
+            return sample_keyframes(video_ref, duration_segment, **({"dense": True} if dense else {}))
         except Exception as e:
             print(f"[keyframe] 视频 {index} 抽帧流程失败: {e}")
             return []
@@ -1123,13 +1335,9 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
             if temp_video_path:
                 remove_file_quietly(temp_video_path)
 
-    def build_keyframes(clean_text: str) -> list[dict]:
+    def build_keyframes(need_visual: bool, dense: bool = False) -> list[dict]:
         if not ENABLE_KEYFRAMES:
             return []
-        need_visual, reason = True, "闸门关闭，按原行为解读"
-        if ENABLE_KEYFRAME_GATE:
-            need_visual, reason = should_describe_keyframes(clean_text)
-        print(f"[keyframe-gate] 视频 {index} need_visual={need_visual}；{reason}")
 
         # 只要封面、且 TikHub 有现成封面：直接用其 URL，零下载零抽帧（最快路径）
         if not need_visual and media.get("cover_url"):
@@ -1137,7 +1345,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
             return [{"time": 0, "image": media["cover_url"], "screen_text": ""}]
 
         # 需要视觉解读，或无现成封面需回退抽帧：才下载/抽帧
-        deduped_frames = grab_and_sample()
+        deduped_frames = grab_and_sample(dense)
         if not deduped_frames:
             return []
         try:
@@ -1150,14 +1358,39 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
             for frame in deduped_frames:
                 remove_file_quietly(frame.get("path"))
 
+    clean_text = ""
+    segments: list[dict] = []
+    raw_text = ""
+    keyframes: list[dict] = []
+    content_route: dict | None = None
     try:
-        # 先转写：闸门要用文字稿判断是否需要画面；口播视频因此可完全跳过视频下载
-        clean_text, segments, raw_text = run_audio_line()
-        try:
-            keyframes = build_keyframes(clean_text)
-        except Exception as e:
-            print(f"[keyframe] 视频 {index} 关键帧流程失败: {e}")
-            keyframes = []
+        content_route = route_video_metadata(media)
+        if content_route is None:
+            # 配了音乐或几乎没人说话的视频，说法往往只写在字幕里：先看画面，不能只凭标题猜
+            if media.get("background_music"):
+                with ThreadPoolExecutor(max_workers=1) as pool:  # 听和看同时做，省一半等待
+                    visual = pool.submit(copy_context().run, build_keyframes, True, True)
+                    clean_text, segments, raw_text = run_audio_line()
+                    keyframes = visual.result()
+            else:
+                clean_text, segments, raw_text = run_audio_line()
+                if len(clean_text) < MIN_SPEECH_CHARS:
+                    keyframes = build_keyframes(True, dense=True)
+            content_route = route_video_content(media, clean_text, keyframes or None)
+            if content_route["decision"] == "inspect_visual":
+                if not keyframes:
+                    keyframes = build_keyframes(True)
+                    if not keyframes:
+                        raise ContentRoutingError("内容路由需要画面，但未能提取有效画面")
+                    content_route = route_video_content(media, clean_text, keyframes)
+                if content_route["decision"] == "inspect_visual":
+                    raise ContentRoutingError("查看画面后仍无法判断内容范围")
+            elif content_route["decision"] == "continue" and not keyframes:
+                keyframes = build_keyframes(False)
+        print(
+            f"[content-route] 视频 {index} scope={content_route['scope']} "
+            f"decision={content_route['decision']}；{content_route['reason']}"
+        )
     finally:
         for path in media.get("cleanup_paths") or []:
             remove_file_quietly(path)
@@ -1173,6 +1406,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
         "keyframes": keyframes,
         "duration_seconds": media.get("duration"),
         "published_at": media.get("published_at"),
+        "content_route": content_route,
     }
 
 
@@ -1180,76 +1414,6 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
 # Analysis
 # ---------------------------------------------------------------------------
 ANALYSIS_FIELDS = ["one_line_summary", "consensus", "conflicts", "recommendations", "references"]
-
-
-def build_analysis_prompt(topic: str, videos: list[dict]) -> str:
-    blocks = []
-    for v in videos:
-        timeline = build_media_timeline(v.get("segments"), v.get("keyframes"))
-        block = (
-            f"视频{v['id']}（{v['author']}，标题：{v['title']}）\n"
-            f"整体内容：{v['clean_text']}\n"
-            f"按时间轴交错的转写与画面（画面是音频未必读出的补充，请一并参考；用于标注出处时间 time）：\n{timeline}"
-        )
-        blocks.append(block)
-    content = "\n\n".join(blocks)
-    return f"""你是一个严谨的运动健康领域信息分析师，面向健身/运动人群。
-以下是 {len(videos)} 条关于「{topic}」的视频内容。这些视频可能来自营销号，存在互相矛盾、夸大甚至错误的说法。
-你的任务不是简单总结，而是：把分散甚至互相冲突的视频，重构成用户能判断的观点地图，并依据**主流运动医学/营养学证据**指出哪些说法可信、哪些可能有误。
-
-【视频内容】
-{content}
-
-请完成：
-1. 提取核心主张，找出共识、分歧、按情境给出可执行建议（建议要有明确边界条件，不空泛）。
-2. 【视频出处 video_refs】每条共识/分歧立场/建议/可能错误，都要标注它来自哪条视频、以及在该视频的**大致时间**（用上面带时间戳的逐句转写来定位，格式 "分:秒"，如 "1:23"）。
-   video_refs 是数组，元素形如 {{"id": 视频号, "time": "1:23"}}。这是“某句话来自视频几分几秒”的依据，不要写成参考文献。
-3. 【可能不准确的说法 misleading】对照主流运动医学/营养学证据，挑出视频里与权威共识相悖或被夸大的说法，给出更准确的说法。
-4. 【权威背书 authorities】**仅在纠正错误、或给出“主流证据”判断时**，列出支撑你的权威来源（如 ACSM 美国运动医学会指南、ISSN 国际运动营养学会立场声明、WHO 身体活动指南、权威期刊系统综述等）。
-   要求：只引用你高度确信真实存在的权威机构/指南/立场声明，**宁可笼统也不要编造具体论文标题、年份或 DOI**。把它们列在 authorities，并在相应条目用 authority_ids 引用其 id（如 ["A1"]）。普通的视频观点**不需要** authority_ids。
-5. 如果某条目主要依据了上面的「画面文字」（音频没说、只在画面出现），加 "screen_evidence"，格式："视频{{n}} {{时间}} 画面：{{识别到的关键文字}}"。没用到就不加。
-N. recommendations 中的 steps 是这条建议的具体操作步骤，必须按实际时间或操作先后顺序排列，最多 3 条；每条 text 只写动作核心（≤8字），不要写成完整句子。正确示例："先补水" / "40分钟慢跑" / "运动后进食"；错误示例："起床后喝一杯水或黑咖啡"。如果一条建议超过 3 步，合并成最关键的 3 步；不足以支撑步骤时输出空数组 []，绝对不要为了填满而编造。steps 的每项必须给 icon，且 icon 只能从下列标签中选择，务必挑与该步骤动作最贴切的那个，不要一律填 general：water（喝水）、food（进食）、fruit（水果/加餐）、pill（服药）、run（跑步）、walk（快走）、bike（骑行）、stretch（拉伸）、rest（休息）、sleep（睡觉）、time（计时/控制时长）、measure（测量监测）、carry（随身携带）、check（检查/咨询医生）、shower（洗澡/冲洗）、hairdryer（吹干/保持干燥）、tub（泡澡）、bandage（护理伤口/包扎）、thermometer（测体温）、hospital（就医）、doctor（咨询医生）、home（居家）、stop（避免/停止某行为）、general（实在无对应时才用）。icon 表示这一步在做什么，尽量精确匹配动作语义。
-N+1. recommendations 中的 methods 是这条建议**推荐的具体做法/方式**，每项必须为 {{"text": "方式名称", "icon": "动作标签"}}，每条 text 2~6 字（如"快走"、"慢跑"、"血糖监测"），icon 必须复用上面的 STEP_ICONS 白名单。只有当话题本身存在可选做法时才填；像"要不要吃某种食物"这类没有"方式"可言的话题，一律输出空数组 []。
-N+2. recommendations 中的 tier 表示这条建议对该人群的适用程度，**只能二选一**：
-   - "适用参考"：该人群按此执行风险低，属于常规可参考的做法。
-   - "谨慎理解"：该人群存在健康风险、需先咨询专业人员、或证据不足以放心推荐。
-   有慢病、孕产、儿童、用药等风险因素的人群建议，通常应为"谨慎理解"。拿不准时填"谨慎理解"。
-
-严格按以下 JSON 输出，不输出任何其他内容（authority_ids / screen_evidence 为可选，仅在确有依据时出现）：
-{{
-  "one_line_summary": "一句话总结整体判断，体现共识、分歧或适用边界",
-  "consensus": [ {{ "point": "共识观点", "video_refs": [{{"id":1,"time":"1:23"}},{{"id":2,"time":"0:40"}}], "screen_evidence": "视频2 1:21 画面：……" }} ],
-  "conflicts": [ {{
-      "topic": "争议点标题",
-      "pro": {{ "argument": "支持方观点和理由", "video_refs": [{{"id":1,"time":"0:30"}}] }},
-      "con": {{ "argument": "反对方观点和理由", "video_refs": [{{"id":2,"time":"2:10"}}] }},
-      "evidence_note": "主流证据更支持哪一方，一句话说明",
-      "authority_ids": ["A1"]
-  }} ],
-  "recommendations": [ {{
-      "condition": "如果你是 XX 情况",
-      "advice": "具体可执行建议，有明确边界条件",
-      "steps": [{{"text": "按先后排列的动作核心（≤8字）", "icon": "water"}}],
-      "methods": [{{"text": "推荐方式（2~6字）", "icon": "walk"}}],
-      "tier": "适用参考 或 谨慎理解",
-      "cautions": ["需要注意的边界条件或身体反应，每条不超过20字"],
-      "video_refs": [{{"id":1,"time":"1:05"}}],
-      "authority_ids": ["A2"]
-  }} ],
-  "misleading": [ {{
-      "claim": "视频中可能不准确或被夸大的说法",
-      "video_refs": [{{"id":1,"time":"0:50"}}],
-      "correction": "更准确的说法（依据主流证据）",
-      "authority_ids": ["A1"]
-  }} ],
-  "authorities": [ {{
-      "id": "A1", "name": "权威机构/指南/立场声明名称（真实存在）", "note": "它支持的结论一句话"
-  }} ],
-  "references": [ {{
-      "id": 1, "author": "作者名", "title": "视频标题",
-      "claim": "该视频核心主张一句话", "url": "原链接"
-  }} ]
-}}"""
 
 
 def parse_json_loose(text: str) -> dict | None:
@@ -1283,54 +1447,6 @@ SINGLE_ACTION_ICONS = STEP_ICONS | {
     "stop", "thermometer", "hospital", "elliptical", "firstAid",
     "glucose", "jog", "snack", "toast",
 }
-
-
-def normalize_recommendations(items: Any) -> list[dict]:
-    """Keep model-provided recommendation structure safe without deriving new content."""
-    if not isinstance(items, list):
-        return []
-
-    def clean_list(value: Any) -> list[str]:
-        if not isinstance(value, list):
-            return []
-        return [text for text in (str(item).strip() for item in value) if text][:4]
-
-    def clean_steps(value: Any, limit: int = 3) -> list[dict[str, str]]:
-        """Accept legacy strings while keeping new step icons in a safe whitelist."""
-        if not isinstance(value, list):
-            return []
-        cleaned: list[dict[str, str]] = []
-        for item in value:
-            if isinstance(item, str):
-                text = item.strip()
-                icon = "general"
-            elif isinstance(item, dict):
-                text = str(item.get("text") or "").strip()
-                icon = str(item.get("icon") or "").strip()
-                if icon not in STEP_ICONS:
-                    icon = "general"
-            else:
-                continue
-            if text:
-                cleaned.append({"text": text, "icon": icon})
-            if len(cleaned) == limit:
-                break
-        return cleaned
-
-    normalized: list[dict] = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        copy = dict(item)
-        copy["steps"] = clean_steps(item.get("steps"))
-        copy["methods"] = clean_steps(item.get("methods"), limit=4)
-        copy["cautions"] = clean_list(item.get("cautions"))
-        # tier 决定卡片配色，必须是受约束取值。模型给了别的词就回落到更保守的一档，
-        # 宁可显示「谨慎理解」，也不要把有风险的人群标成「适用参考」。
-        tier = str(item.get("tier") or "").strip()
-        copy["tier"] = tier if tier in RECOMMENDATION_TIERS else "谨慎理解"
-        normalized.append(copy)
-    return normalized
 
 
 def normalize_single_actions(items: Any) -> list[dict]:
@@ -1382,43 +1498,6 @@ def normalize_single_actions(items: Any) -> list[dict]:
     return normalized
 
 
-def run_analysis(topic: str, videos: list[dict]) -> dict:
-    prompt = build_analysis_prompt(topic, videos)
-    raw = llm_chat(prompt, json_mode=True)
-    data = parse_json_loose(raw)
-
-    if data is None or not all(k in data for k in ANALYSIS_FIELDS):
-        repair_prompt = (
-            "下面的内容应该是一个合法 JSON，但格式有误。请只输出修复后的合法 JSON，"
-            "保持原有数据，不要添加说明：\n\n" + raw
-        )
-        raw2 = llm_chat(repair_prompt, json_mode=True)
-        data = parse_json_loose(raw2)
-
-    if data is None or not all(k in data for k in ANALYSIS_FIELDS):
-        raise HTTPException(status_code=500, detail="AI 返回的分析结果格式无效")
-
-    data["recommendations"] = normalize_recommendations(data.get("recommendations"))
-
-    # 用真实提取到的视频信息回填 references，保证可溯源
-    if videos:
-        data["references"] = [
-            {
-                "id": v["id"],
-                "author": v["author"],
-                "title": v["title"],
-                "claim": next(
-                    (r.get("claim", "") for r in data.get("references", [])
-                     if r.get("id") == v["id"]),
-                    "",
-                ),
-                "url": v["url"],
-            }
-            for v in videos
-        ]
-    return data
-
-
 # ---------------------------------------------------------------------------
 # Single-video claim extraction + RAG verification
 # ---------------------------------------------------------------------------
@@ -1458,7 +1537,7 @@ CLAIM_ORIGIN_FORBIDDEN_PATTERN = re.compile(
 
 def video_to_claim_prompt(topic: str, video: dict) -> str:
     timeline = build_media_timeline(video.get("segments"), video.get("keyframes")) or "  无可用时间线内容"
-    return f"""你是 FitProof 的健康短视频信息拆解助手。请从单条视频中拆出 3~5 条「可核验主张」。
+    return f"""你是 FitProof 的健康短视频信息拆解助手。请从单条视频中拆出最多 5 条「可核验主张」，视频里有几条就写几条，不要凑数。
 较公认的说法也要列出，不能只挑刺；目标是让用户选择自己最想核验的一条。
 
 【话题】
@@ -1474,8 +1553,11 @@ def video_to_claim_prompt(topic: str, video: dict) -> str:
 {timeline}
 
 要求：
-1. 每条 claim 尽量保留视频原话或接近原话，不要改写成学术结论。
-2. video_refs 标出该主张来自视频1的大致时间，格式 {{"id":1,"time":"0:12"}}。
+1. 每条 claim 尽量保留视频原话或接近原话，不要改写成学术结论；只写视频说过的内容，不替它补充或引申，也不要在括号里加注解。
+   claim 必须是视频自己的观点。视频在反驳某个说法时，写它的观点（如「断食三天并不能排毒」），不要把它反对的说法当成它的主张。
+   转写是机器听写的，同音错字要按上下文改对（如「皮脂醇」应为「皮质醇」、「一周一到两天」在讲减重速度时应为「一周一到两斤」）；混入的背景音乐歌词要忽略。
+   个人经历、口味和价格感受不能核验，不要列；同一条里不要塞两三个不同的观点，挑最值得核验的一个写。
+2. video_refs 标出该主张在上面时间轴里出现的时间，格式 {{"id":1,"time":"0:12"}}；只出现在标题里、时间轴上没有的，video_refs 写 []，不要猜时间。
 3. signal 只能从 ["疑似夸大","有条件","较公认","有争议"] 中选择。
 4. why 用一句话说明为什么值得核验。
 5. icon 表示「这条说法主要在讲什么东西」，只能从下面清单里选一个，拿不准就填 general：
@@ -1497,7 +1579,17 @@ JSON 格式：
 ]}}"""
 
 
-def normalize_claims(data: dict) -> list[dict]:
+def clock_to_seconds(value: str) -> int | None:
+    parts = value.split(":")
+    if not 2 <= len(parts) <= 3 or not all(part.isdigit() for part in parts):
+        return None
+    total = 0
+    for part in parts:
+        total = total * 60 + int(part)
+    return total
+
+
+def normalize_claims(data: dict, duration: float | None = None) -> list[dict]:
     claims = data.get("claims", [])
     if not isinstance(claims, list):
         return []
@@ -1515,8 +1607,13 @@ def normalize_claims(data: dict) -> list[dict]:
                 if not isinstance(ref, dict):
                     continue
                 time_value = str(ref.get("time") or "").strip()
+                seconds = clock_to_seconds(time_value)
+                if time_value and duration and (seconds is None or seconds > duration + 1):
+                    continue  # 比视频还长的时间点是编的，点过去也打不开
                 if time_value:
-                    good_refs.append({"id": int(ref.get("id") or 1), "time": time_value})
+                    # 模型有时写成 "视频1"，取其中的数字，别让一个编号格式毁掉整条视频
+                    digits = re.sub(r"\D", "", str(ref.get("id") or ""))
+                    good_refs.append({"id": int(digits or 1), "time": time_value})
         signal = str(item.get("signal") or "").strip()
         if signal not in CLAIM_SIGNALS:
             signal = "有条件"
@@ -1534,14 +1631,8 @@ def normalize_claims(data: dict) -> list[dict]:
     return normalized
 
 
-def extract_claims_from_video(video: dict, topic: str = "") -> dict:
-    prompt = video_to_claim_prompt(topic, video)
-    raw = llm_chat(prompt, max_tokens=4096, json_mode=True, model=DEEPSEEK_FAST_MODEL)
-    data = parse_json_loose(raw) or {}
-    claims = normalize_claims(data)
-    if not claims:
-        raise HTTPException(status_code=500, detail="AI 未能拆出可核验主张")
-    reference = {
+def video_reference(video: dict) -> dict:
+    return {
         "id": video.get("id", 1),
         "author": video.get("author", ""),
         "author_avatar_url": video.get("author_avatar_url"),
@@ -1550,61 +1641,116 @@ def extract_claims_from_video(video: dict, topic: str = "") -> dict:
         "duration_seconds": video.get("duration_seconds"),
         "published_at": video.get("published_at"),
     }
+
+
+def extract_claims_from_video(video: dict, topic: str = "") -> dict:
+    prompt = video_to_claim_prompt(topic, video)
+    raw = llm_chat(prompt, max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
+    data = parse_json_loose(raw) or {}
+    claims = normalize_claims(data, video.get("duration_seconds"))
+    if not claims:
+        raise HTTPException(status_code=500, detail="AI 未能拆出可核验主张")
     return {
-        "reference": reference,
+        "reference": video_reference(video),
         "claims": claims,
         "keyframes": video.get("keyframes") or [],
     }
 
 
+def finish_single_analysis(video: dict, topic: str) -> dict:
+    route = video.get("content_route")
+    if not isinstance(route, dict):
+        raise ContentRoutingError("视频缺少内容路由结果")
+    if route.get("decision") == "stop":
+        return {
+            "status": "rejected",
+            "scope": route.get("scope"),
+            "reason": route.get("reason") or "该内容不属于健康信息核验范围",
+            "matched_text": route.get("quotes") or [],
+            "reference": video_reference(video),
+        }
+    if route.get("decision") != "continue":
+        raise ContentRoutingError("视频内容路由尚未完成")
+    if not video.get("clean_text") and not any(frame.get("screen_text") for frame in video.get("keyframes") or []):
+        raise HTTPException(status_code=502, detail="这条视频里没有识别到口播或画面文字，无法核验")
+    result = extract_claims_from_video(video, topic)
+    result.update({
+        "status": "accepted",
+        "scope": route.get("scope"),
+        "topic": topic,
+    })
+    return result
+
+
+# 检索时多取一些候选，交给相关性判断筛；只取 top_k 会把排在后面但真正对题的挤掉
+RELEVANCE_CANDIDATES = 10
+
+
+def build_relevance_prompt(claim: str, candidates: list[dict]) -> str:
+    listed = "\n".join(f"[{i}] {str(item.get('claim') or '')[:500]}" for i, item in enumerate(candidates, 1))
+    return f"""判断下面每条资料能不能用来核验这条说法。
+
+说法：{claim}
+
+资料：
+{listed}
+
+能用：资料讲的是同一件事（同一种食物、药物、行为或人群，以及同一类健康影响），读了它能对说法的对错、程度或适用条件作出判断，支持或反对都算。
+不能用：只是同属一个大话题、只有个别词相同、只能靠联想扯上关系。例如说法讲「泡脚降血压」，讲「减盐降血压」的资料不能用。
+说法与健康无关时，全部不能用。
+
+只输出 JSON：{{"relevant":[能用的资料编号]}}，都不能用就输出 {{"relevant":[]}}"""
+
+
+def filter_relevant_evidence(claim: str, candidates: list[dict]) -> list[dict]:
+    """去掉「字面相近但不是一回事」的候选。
+
+    向量分做不到这件事：实测库外说法的最高分（约 0.61）高于库内说法的最低分（约 0.54），
+    调阈值只会在误收和漏收之间换。判断失败时原样返回，后面还有「零引用即降级」兜底。
+    """
+    if not candidates:
+        return []
+    try:
+        # 模型的思考过程也占输出额度，给 1024 时约一成的回答会被截成空的
+        raw = llm_chat(build_relevance_prompt(claim, candidates), max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
+        picked = (parse_json_loose(raw) or {})["relevant"]
+        keep = {int(re.sub(r"\D", "", str(i)) or 0) for i in picked}
+    except Exception as exc:
+        print(f"[relevance] 相关性判断失败，保留全部候选: {str(exc)[:160]}")
+        return candidates
+    return [item for i, item in enumerate(candidates, 1) if i in keep]
+
+
 def search_evidence_for_claim(claim: str, topic: str = "", top_k: int = 5, on_event=None) -> tuple[list[dict], str, str, list[dict]]:
-    topic = topic.strip()
+    """全库结论 → 全库原文，每一级都要过相关性判断，对题才算命中。
+
+    topic 不再用来圈定检索范围：真实视频的话题是固定文案，按它过滤会把绝大多数条目挡在外面。
+    """
     trace: list[dict] = []
 
-    def retrieve(step: str, label: str, search_fn, search_topic: str) -> list[dict]:
+    def emit(event: dict) -> None:
+        trace.append(event)
+        if on_event:
+            on_event(event)
+
+    levels = (
+        ("retrieve_conclusion_all", "检索全库结论", evidence_store.search, "结论"),
+        ("retrieve_fulltext_all", "检索全库全文块", evidence_store.search_fulltext, "全文"),
+    )
+    for step, label, search_fn, tier in levels:
         started = time.perf_counter()
-        hits = search_fn(claim, topic=search_topic, top_k=top_k)
-        event = {
+        candidates = search_fn(claim, topic="", top_k=max(top_k, RELEVANCE_CANDIDATES))
+        hits = filter_relevant_evidence(claim, candidates)[:top_k]
+        emit({
             "step": step,
             "label": label,
             "hit_count": len(hits),
             "ms": round((time.perf_counter() - started) * 1000, 2),
             "tone": "ok" if hits else "miss",
-        }
-        trace.append(event)
-        if on_event:
-            on_event(event)
-        return hits
-
-    def stop_after_hit(tier: str) -> None:
-        event = {
-            "step": "retrieval_stop",
-            "label": f"{tier}库命中，无需继续向下检索",
-            "tone": "ok",
-        }
-        trace.append(event)
-        if on_event:
-            on_event(event)
-
-    if topic:
-        hits = retrieve("retrieve_conclusion_topic", "检索话题内结论库", evidence_store.search, topic)
+        })
         if hits:
-            stop_after_hit("结论")
-            return hits, "matched", "结论", trace
-    hits = retrieve("retrieve_conclusion_all", "检索全库结论", evidence_store.search, "")
-    if hits:
-        stop_after_hit("结论")
-        return hits, "matched", "结论", trace
-
-    if topic:
-        chunk_hits = retrieve("retrieve_fulltext_topic", "检索话题内全文块", evidence_store.search_fulltext, topic)
-        if chunk_hits:
-            stop_after_hit("全文")
-            return chunk_hits, "matched", "全文", trace
-    chunk_hits = retrieve("retrieve_fulltext_all", "检索全库全文块", evidence_store.search_fulltext, "")
-    if chunk_hits:
-        stop_after_hit("全文")
-        return chunk_hits, "matched", "全文", trace
+            emit({"step": "retrieval_stop", "label": f"{tier}库命中，无需继续向下检索", "tone": "ok"})
+            return hits, "matched", tier, trace
     return [], "not_found", "无", trace
 
 
@@ -1704,8 +1850,48 @@ def parse_verify_result(raw: str, evidence: list[dict]) -> dict:
     cited = data.get("cited_evidence_ids") or []
     if not isinstance(cited, list):
         cited = []
-    data["cited_evidence_ids"] = [str(cid) for cid in cited if cid in allowed]
+    data["cited_evidence_ids"] = [cid for cid in cited if isinstance(cid, str) and cid in allowed]
+    for key in ("verdict", "risk_level", "confidence", "strength", "correction"):
+        if not isinstance(data[key], str) or not data[key].strip():
+            raise HTTPException(status_code=500, detail="AI 核验结果格式异常，请重试")
     return data
+
+
+# 同一句说法短时间内被重复核验很常见（热门谣言、用户反复点开），直接复用结果。
+# VERIFY_CACHE_TTL=0 可关闭（例如调 prompt 时想每次都真实调用模型）。
+VERIFY_CACHE = TTLCache(
+    max_items=int(os.getenv("VERIFY_CACHE_MAX", "500")),
+    ttl_seconds=float(os.getenv("VERIFY_CACHE_TTL", str(24 * 3600))),
+)
+CLAIM_ORIGIN_CACHE = TTLCache(max_items=VERIFY_CACHE.max_items, ttl_seconds=VERIFY_CACHE.ttl_seconds)
+
+
+_running: dict[tuple, list] = {}  # key -> [锁, 有几个请求在用]
+_running_guard = threading.Lock()
+
+
+@contextmanager
+def one_at_a_time(key: tuple):
+    """同一件事同时来几个请求时排队做，后来的等前一个做完直接用缓存，不重复付费。"""
+    with _running_guard:
+        slot = _running.setdefault(key, [threading.Lock(), 0])
+        slot[1] += 1
+    try:
+        with slot[0]:
+            yield
+    finally:
+        with _running_guard:
+            slot[1] -= 1
+            if not slot[1]:
+                del _running[key]
+
+
+def _normalize_claim_key(text: str) -> str:
+    return re.sub(r"\s+", "", str(text or "")).strip("。！？!?.，, ")
+
+
+def verify_cache_key(claim: str, topic: str, top_k: int) -> tuple:
+    return (_normalize_claim_key(claim), str(topic or "").strip(), int(top_k))
 
 
 def should_generate_claim_origin(result: dict) -> bool:
@@ -1729,6 +1915,22 @@ def parse_claim_origin(data: Any) -> dict | None:
 
 
 def generate_claim_origin(claim: str, verdict: str, correction: str) -> dict | None:
+    cache_key = (_normalize_claim_key(claim), verdict, correction)
+    with one_at_a_time(("origin", *cache_key)):
+        cached = CLAIM_ORIGIN_CACHE.get(cache_key)
+        if cached is not None:
+            return cached or None
+        try:
+            origin = _generate_claim_origin_uncached(claim, verdict, correction)
+        except Exception as e:
+            print(f"[claim-origin] 生成失败，这次不显示: {str(e)[:160]}")
+            return None
+        # 「没把握 → 不输出」也是有效结论，缓存成空字典，避免反复重试同一句
+        CLAIM_ORIGIN_CACHE.set(cache_key, origin or {})
+        return origin
+
+
+def _generate_claim_origin_uncached(claim: str, verdict: str, correction: str) -> dict | None:
     prompt = f"""你是健康短视频谬误的说法溯源助手。仅从一般常识角度，解释一个不准确说法可能为何流传；这不是权威依据，不能当作事实或引用。
 
 【待解释说法】
@@ -1750,14 +1952,12 @@ explanation 必须不超过60个汉字，只解释可能的传播机制，不陈
 只输出 JSON：
 {{"type":"五选一或空字符串","explanation":"不超过60字，没把握则空字符串"}}"""
     # 校验偏严(禁数字/研究名/机构)，模型偶尔一次踩线被拒 → 重试一次再放弃，减少「有的卡没溯源」
-    for attempt in range(2):
-        try:
-            raw = llm_chat(prompt, max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
-            parsed = parse_claim_origin(parse_json_loose(raw))
-            if parsed:
-                return parsed
-        except Exception as e:
-            print(f"[claim-origin] 第{attempt + 1}次生成失败: {str(e)[:160]}")
+    # 调用失败要抛出去：当成「没把握」缓存起来，这句话一天都不会再有溯源
+    for _ in range(2):
+        raw = llm_chat(prompt, max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
+        parsed = parse_claim_origin(parse_json_loose(raw))
+        if parsed:
+            return parsed
     return None
 
 
@@ -1768,6 +1968,34 @@ def verify_single_claim(
     top_k: int = 5,
     on_event=None,
     include_claim_origin: bool = True,
+) -> dict:
+    cache_key = verify_cache_key(claim, topic, top_k)
+    with one_at_a_time(cache_key):
+        cached = VERIFY_CACHE.get(cache_key)
+        if cached is None:
+            data = _verify_single_claim_uncached(claim, topic, video_refs, top_k, on_event, include_claim_origin)
+            VERIFY_CACHE.set(cache_key, data)
+            return data
+    cache_event = {"step": "verify_cache_hit", "label": "这条说法近期已核验过，直接复用核验结果", "tone": "ok"}
+    summary = next((e for e in cached.get("trace", []) if e.get("step") == "evidence_summary"), None)
+    if on_event:
+        on_event(cache_event)
+        if summary:
+            on_event(summary)
+    cached["video_refs"] = video_refs or []
+    cached["trace"] = [cache_event, *cached.get("trace", [])]
+    if include_claim_origin and cached.get("claim_origin") is None and should_generate_claim_origin(cached):
+        cached["claim_origin"] = generate_claim_origin(claim, str(cached.get("verdict") or ""), str(cached.get("correction") or ""))
+    return cached
+
+
+def _verify_single_claim_uncached(
+    claim: str,
+    topic: str,
+    video_refs: list[dict] | None,
+    top_k: int,
+    on_event,
+    include_claim_origin: bool,
 ) -> dict:
     evidence, evidence_status, evidence_tier, trace = search_evidence_for_claim(claim, topic=topic, top_k=top_k, on_event=on_event)
     entries, _ = evidence_store.get_store()._ensure_index()
@@ -1810,6 +2038,9 @@ def verify_single_claim(
     trace.append(summary_event)
     if on_event:
         on_event(summary_event)
+    if evidence_status == "matched" and not data["cited_evidence_ids"]:
+        # 检索到了但一条都没引用 = 没有依据支撑这个结论，不能再显示「结论库命中」
+        evidence_status, evidence_tier = "not_found", "无"
     if evidence_status == "not_found":
         data["strength"] = "低"
         data["cited_evidence_ids"] = []
@@ -1823,6 +2054,15 @@ def verify_single_claim(
         trace.append(downgrade_event)
         if on_event:
             on_event(downgrade_event)
+    cited_levels = {
+        item.get("source_level") or "authority" for item in evidence if item.get("id") in data["cited_evidence_ids"]
+    }
+    if cited_levels and "authority" not in cited_levels and data.get("strength") != "低":
+        data["strength"] = "低"
+        level_event = {"step": "downgrade_source", "label": "依据来自科普资料或单项研究，不是指南，依据强度降为低", "tone": "warn"}
+        trace.append(level_event)
+        if on_event:
+            on_event(level_event)
     data.update({
         "claim": claim,
         "topic": topic,
@@ -1895,7 +2135,7 @@ def generate_single_actions(req: BuildSingleActionsRequest) -> list[dict]:
         })
     if not verified_claims:
         return []
-    raw = llm_chat(build_single_actions_prompt(req, verified_claims), max_tokens=4096, json_mode=True, model=DEEPSEEK_REASONING_MODEL)
+    raw = llm_chat(build_single_actions_prompt(req, verified_claims), max_tokens=8192, json_mode=True, model=DEEPSEEK_REASONING_MODEL)
     data = parse_json_loose(raw) or {}
     actions = normalize_single_actions(data.get("actions"))
     allowed_indices = {item["index"] for item in verified_claims}
@@ -1919,74 +2159,19 @@ def health():
     return {"ok": True}
 
 
-@app.get("/api/preset/{preset_id}")
-def get_preset(preset_id: str):
-    if preset_id not in {"1", "2", "3", "5"}:
-        raise HTTPException(status_code=404, detail="预置话题不存在")
-    path = os.path.join(PRESETS_DIR, f"{preset_id}.json")
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="预置数据文件不存在")
-    except Exception:
-        raise HTTPException(status_code=500, detail="读取预置数据失败")
-
-
-@app.post("/api/analyze")
-async def analyze(req: AnalyzeRequest):
-    if not (2 <= len(req.links) <= 5):
-        raise HTTPException(status_code=400, detail="请提供 2-5 条链接")
-
-    async def safe_extract(idx: int, link: str):
-        try:
-            return await asyncio.to_thread(extract_one_video, idx, link)
-        except Exception as e:
-            print(f"[analyze] 视频 {idx} 提取失败: {e}")
-            traceback.print_exc()
-            return None
-
-    results = await asyncio.gather(
-        *[safe_extract(i + 1, link) for i, link in enumerate(req.links)]
-    )
-    videos = [v for v in results if v and v.get("clean_text")]
-
-    # 重新编号，保证 sources 连续
-    for new_id, v in enumerate(videos, start=1):
-        v["id"] = new_id
-
-    if not videos:
-        raise HTTPException(
-            status_code=502,
-            detail="所有视频内容提取失败，请改用预置话题体验完整流程",
-        )
-
-    try:
-        analysis = await asyncio.to_thread(run_analysis, req.topic or "该话题", videos)
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[analyze] 分析失败: {e}")
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail="AI 分析失败，请重试或使用预置话题")
-
-    # 附带每条视频提取到的关键帧（含画面文字），供前端展示「AI 看了画面」的创新点
-    analysis["keyframes"] = [
-        {
-            "video_id": v["id"],
-            "author": v["author"],
-            "title": v["title"],
-            "frames": v.get("keyframes") or [],
-        }
-        for v in videos
-        if v.get("keyframes")
-    ]
-    return analysis
-
-
 # 抖音/字节系图片 CDN 域名白名单：只代理这些来源，避免被当成任意 URL 代理(SSRF)
-_IMG_PROXY_HOST_TAGS = ("douyinpic", "douyinvod", "byteimg", "pstatp", "bytedance",
-                        "douyin", "amemv", "bytecdn", "ixigua", "snssdk", "ibyteimg", "byteacctimg")
+# 只允许这些域名本身及其子域名（按后缀匹配）。以前用「域名里包含 douyin」判断，
+# douyin.任意网站.com 也能通过，等于给所有人开了一个免费代理。
+_IMG_PROXY_HOST_SUFFIXES = (
+    "douyinpic.com", "douyinvod.com", "douyinstatic.com", "douyincdn.com", "douyin.com", "iesdouyin.com",
+    "byteimg.com", "ibyteimg.com", "byteacctimg.com", "bytecdn.cn", "bytedance.com", "pstatp.com",
+    "amemv.com", "ixigua.com", "snssdk.com", "zjcdn.com",
+)
+
+
+def is_allowed_image_host(host: str) -> bool:
+    host = (host or "").lower().rstrip(".")
+    return any(host == suffix or host.endswith("." + suffix) for suffix in _IMG_PROXY_HOST_SUFFIXES)
 
 
 # 图片代理的服务器内存缓存：抓过的封面/头像存内存，同一图后续请求秒回。
@@ -2002,7 +2187,7 @@ def img_proxy(url: str):
         raise HTTPException(status_code=400, detail="无效图片地址")
     from urllib.parse import urlparse
     host = (urlparse(url).hostname or "").lower()
-    if not any(tag in host for tag in _IMG_PROXY_HOST_TAGS):
+    if not is_allowed_image_host(host):
         raise HTTPException(status_code=403, detail="不允许的图片来源")
     cached = _IMG_CACHE.get(url)
     if cached is not None:
@@ -2019,6 +2204,9 @@ def img_proxy(url: str):
     except Exception as e:
         print(f"[img_proxy] 获取失败: {str(e)[:160]}")
         raise HTTPException(status_code=502, detail="图片获取失败")
+    # 跳转后的最终地址也必须在白名单里；单张图片超过 10MB 不是封面头像，直接拒绝
+    if not is_allowed_image_host(urlparse(resp.url).hostname or "") or len(resp.content) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=403, detail="不允许的图片来源")
     media = resp.headers.get("Content-Type", "image/jpeg")
     if not media.startswith("image/"):
         media = "image/jpeg"
@@ -2030,34 +2218,35 @@ def img_proxy(url: str):
 
 
 @app.post("/api/analyze_single")
-async def analyze_single(req: AnalyzeSingleRequest):
-    if not req.link.strip():
-        raise HTTPException(status_code=400, detail="请提供一条视频链接")
+async def analyze_single(req: AnalyzeSingleRequest, request: Request):
+    link = require_douyin_video_link(req.link)
     try:
-        video = await asyncio.to_thread(extract_one_video, 1, req.link)
+        video = await run_until_disconnect(request, extract_one_video, 1, link)
+    except HTTPException:
+        raise
+    except ContentRoutingError as e:
+        print(f"[analyze_single] 内容路由失败: {e}")
+        raise HTTPException(status_code=503, detail="暂时无法判断视频是否属于核验范围，请重试")
     except Exception as e:
         print(f"[analyze_single] 视频提取失败: {e}")
         traceback.print_exc()
         raise HTTPException(status_code=502, detail="视频内容提取失败，请检查链接或稍后重试")
 
-    if not video.get("clean_text"):
-        raise HTTPException(status_code=502, detail="未能提取到视频文本内容")
-
     try:
-        result = await asyncio.to_thread(extract_claims_from_video, video, req.topic)
+        return await run_until_disconnect(request, finish_single_analysis, video, req.topic)
     except HTTPException:
         raise
+    except ContentRoutingError as e:
+        print(f"[analyze_single] 内容路由结果无效: {e}")
+        raise HTTPException(status_code=503, detail="暂时无法判断视频是否属于核验范围，请重试")
     except Exception as e:
         print(f"[analyze_single] 主张拆解失败: {e}")
         traceback.print_exc()
         raise HTTPException(status_code=500, detail="AI 拆解主张失败，请重试")
 
-    result["topic"] = req.topic
-    return result
-
 
 @app.post("/api/analyze_single_upload")
-async def analyze_single_upload(topic: str = Form(...), file: UploadFile = File(...)):
+async def analyze_single_upload(request: Request, topic: str = Form(...), file: UploadFile = File(...)):
     """本地视频上传：与 /api/analyze_single 相同的产物，只是媒体来自上传文件而非链接。"""
     topic = (topic or "").strip()
     if not topic:
@@ -2093,7 +2282,8 @@ async def analyze_single_upload(topic: str = Form(...), file: UploadFile = File(
         raise HTTPException(status_code=400, detail="上传文件为空")
 
     try:
-        media = fetch_media_upload(tmp_path, title=file.filename)
+        # ffmpeg 抽音轨是阻塞操作，放进线程，避免处理上传期间整个后端卡住
+        media = await asyncio.to_thread(fetch_media_upload, tmp_path, file.filename)
     except Exception as e:
         remove_file_quietly(tmp_path)
         print(f"[analyze_single_upload] 媒体处理失败: {e}")
@@ -2101,33 +2291,33 @@ async def analyze_single_upload(topic: str = Form(...), file: UploadFile = File(
 
     try:
         # media 已含 cleanup_paths（含上传文件与临时音频），由 extract_one_video 的 finally 统一清理
-        video = await asyncio.to_thread(extract_one_video, 1, "", media)
+        video = await run_until_disconnect(request, extract_one_video, 1, "", media)
+    except HTTPException:
+        raise
+    except ContentRoutingError as e:
+        print(f"[analyze_single_upload] 内容路由失败: {e}")
+        raise HTTPException(status_code=503, detail="暂时无法判断视频是否属于核验范围，请重试")
     except Exception as e:
         print(f"[analyze_single_upload] 视频提取失败: {e}")
         traceback.print_exc()
         raise HTTPException(status_code=502, detail="视频内容提取失败，请重试")
 
-    if not video.get("clean_text"):
-        raise HTTPException(status_code=502, detail="未能从视频中提取到语音文本（可能是纯画面无口播）")
-
     try:
-        result = await asyncio.to_thread(extract_claims_from_video, video, topic)
+        return await run_until_disconnect(request, finish_single_analysis, video, topic)
     except HTTPException:
         raise
+    except ContentRoutingError as e:
+        print(f"[analyze_single_upload] 内容路由结果无效: {e}")
+        raise HTTPException(status_code=503, detail="暂时无法判断视频是否属于核验范围，请重试")
     except Exception as e:
         print(f"[analyze_single_upload] 主张拆解失败: {e}")
         traceback.print_exc()
         raise HTTPException(status_code=500, detail="AI 拆解主张失败，请重试")
 
-    result["topic"] = topic
-    return result
-
 
 @app.post("/api/verify_claim")
 async def verify_claim(req: VerifyClaimRequest):
-    claim = req.claim.strip()
-    if not claim:
-        raise HTTPException(status_code=400, detail="请提供要核验的主张")
+    claim = require_text(req.claim, MAX_CLAIM_CHARS, "请提供要核验的主张", "说法")
     top_k = max(1, min(req.top_k, 10))
     video_refs = [r.model_dump() if hasattr(r, "model_dump") else r.dict() for r in req.video_refs]
     try:
@@ -2148,9 +2338,7 @@ async def verify_claim(req: VerifyClaimRequest):
 
 @app.post("/api/verify_claim/stream")
 async def verify_claim_stream(req: VerifyClaimRequest, request: Request):
-    claim = req.claim.strip()
-    if not claim:
-        raise HTTPException(status_code=400, detail="请提供要核验的主张")
+    claim = require_text(req.claim, MAX_CLAIM_CHARS, "请提供要核验的主张", "说法")
     top_k = max(1, min(req.top_k, 10))
     video_refs = [r.model_dump() if hasattr(r, "model_dump") else r.dict() for r in req.video_refs]
 
@@ -2204,36 +2392,23 @@ async def build_single_actions(req: BuildSingleActionsRequest):
         raise HTTPException(status_code=500, detail="行动建议生成失败，请稍后重试")
 
 
-@app.post("/api/followup")
-async def followup(req: FollowupRequest):
-    history_text = "\n".join(f"{m.role}: {m.content}" for m in req.history)
-    prompt = f"""你是这组视频分析的讲解助手，话题围绕「运动健康」。下面是已分析内容：
-{json.dumps(req.analysis, ensure_ascii=False)}
+MAX_CLAIM_CHARS = 500
+MAX_QUESTION_CHARS = 500
+MAX_HISTORY_MESSAGES = 12
 
-对话历史：
-{history_text}
 
-用户问题：
-{req.question}
-
-回答要求：
-1. 优先依据上面的已分析内容回答；如果引用了某条视频的观点，用来源编号标注，例如 [1]、[2]。
-2. 如果用户是想**理解视频里出现的概念或术语**（例如"什么是高强度间歇训练 HIIT""低 GI 碳水是什么"），
-   请用通俗、准确的方式做名词解释/科普，帮助用户看懂，可以补充必要的常识性背景知识。
-3. 如果用户问的是与本话题相关的延伸问题，结合已分析内容尽量解答，并指出哪些有视频支撑、哪些是通用常识。
-4. 只有当问题与该运动健康话题**完全无关**时（例如问天气、问股票），才回复：这个问题和当前分析的视频话题无关哦。
-5. 回答简洁清楚，避免空话。
-6. 可适度使用 Markdown 提升可读性：仅用 **加粗** 标出关键结论、用 - 列出要点；不要输出 HTML、表格或复杂标题。"""
-    try:
-        answer = await asyncio.to_thread(llm_chat, prompt, 8192)
-    except Exception as e:
-        print(f"[followup] 失败: {e}")
-        raise HTTPException(status_code=500, detail="追问失败，请重试")
-    return {"answer": answer.strip()}
+def require_text(value: str, limit: int, empty_message: str, name: str) -> str:
+    text = value.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail=empty_message)
+    if len(text) > limit:
+        raise HTTPException(status_code=400, detail=f"{name}太长了，请控制在 {limit} 字以内")
+    return text
 
 
 def build_followup_single_prompt(req: FollowupSingleRequest) -> str:
-    history_text = "\n".join(f"{message.role}: {message.content}" for message in req.history) or "（暂无）"
+    recent = req.history[-MAX_HISTORY_MESSAGES:]
+    history_text = "\n".join(f"{message.role}: {message.content[:2000]}" for message in recent) or "（暂无）"
     return f"""你是 FitProof 健康核验助手，只围绕用户看的这一条健康视频及其已核验结论答疑。
 
 视频信息：
@@ -2262,6 +2437,7 @@ def build_followup_single_prompt(req: FollowupSingleRequest) -> str:
 
 @app.post("/api/followup_single")
 async def followup_single(req: FollowupSingleRequest):
+    req.question = require_text(req.question, MAX_QUESTION_CHARS, "请输入你的问题", "问题")
     prompt = build_followup_single_prompt(req)
     try:
         answer = await asyncio.to_thread(llm_chat, prompt, 8192)
@@ -2273,12 +2449,14 @@ async def followup_single(req: FollowupSingleRequest):
 
 @app.post("/api/followup_single_stream")
 async def followup_single_stream(req: FollowupSingleRequest):
+    req.question = require_text(req.question, MAX_QUESTION_CHARS, "请输入你的问题", "问题")
     prompt = build_followup_single_prompt(req)
 
     def event_stream():
         emitted = False
         try:
-            stream = get_llm_client().chat.completions.create(
+            # 流式不经过 llm_chat，建立连接失败时由客户端自己重试
+            stream = get_llm_client().with_options(max_retries=2).chat.completions.create(
                 model=DEEPSEEK_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=8192,

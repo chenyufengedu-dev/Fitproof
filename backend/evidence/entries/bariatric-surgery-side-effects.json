@@ -1,0 +1,132 @@
+{
+  "doc": "Bariatric Surgery Side Effects",
+  "org": "美国国家糖尿病与消化及肾脏疾病研究所 (NIDDK)",
+  "year": "2020",
+  "url": "https://www.niddk.nih.gov/health-information/weight-management/bariatric-surgery/side-effects",
+  "complete": true,
+  "done_windows": 1,
+  "count": 7,
+  "entries": [
+    {
+      "id": "E-BARISE-001",
+      "claim": "减重手术的副作用可能包括出血、感染、缝合处渗漏、腹泻，以及可能移动到心脏或肺部的腿部血栓。",
+      "section": "减重手术副作用",
+      "strength": "一般共识",
+      "topics": [
+        "减肥与代谢",
+        "减重手术",
+        "缩胃手术",
+        "副作用",
+        "血栓"
+      ],
+      "source_doc": "Bariatric Surgery Side Effects",
+      "org": "美国国家糖尿病与消化及肾脏疾病研究所 (NIDDK)",
+      "year": "2020",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/bariatric-surgery/side-effects",
+      "page": "1"
+    },
+    {
+      "id": "E-BARISE-002",
+      "claim": "减重手术后5年内，约三分之一的患者需要后续干预、再次手术或住院；胃旁路术比袖状胃切除术更常见。",
+      "section": "减重手术副作用",
+      "strength": "一般共识",
+      "topics": [
+        "减肥与代谢",
+        "减重手术",
+        "胃旁路",
+        "袖状胃",
+        "再次手术"
+      ],
+      "source_doc": "Bariatric Surgery Side Effects",
+      "org": "美国国家糖尿病与消化及肾脏疾病研究所 (NIDDK)",
+      "year": "2020",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/bariatric-surgery/side-effects",
+      "page": "1"
+    },
+    {
+      "id": "E-BARISE-003",
+      "claim": "减重手术后身体可能无法吸收足够营养，尤其是未按医嘱补充维生素和矿物质时，可导致贫血和骨质疏松等问题。",
+      "section": "减重手术副作用",
+      "strength": "一般共识",
+      "topics": [
+        "减肥与代谢",
+        "减重手术",
+        "营养不良",
+        "贫血",
+        "骨质疏松"
+      ],
+      "source_doc": "Bariatric Surgery Side Effects",
+      "org": "美国国家糖尿病与消化及肾脏疾病研究所 (NIDDK)",
+      "year": "2020",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/bariatric-surgery/side-effects",
+      "page": "1"
+    },
+    {
+      "id": "E-BARISE-004",
+      "claim": "体重快速下降后可能出现胆结石。",
+      "section": "减重手术副作用",
+      "strength": "一般共识",
+      "topics": [
+        "减肥与代谢",
+        "快速减重",
+        "胆结石"
+      ],
+      "source_doc": "Bariatric Surgery Side Effects",
+      "org": "美国国家糖尿病与消化及肾脏疾病研究所 (NIDDK)",
+      "year": "2020",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/bariatric-surgery/side-effects",
+      "page": "1"
+    },
+    {
+      "id": "E-BARISE-005",
+      "claim": "在罕见情况下，减重手术相关问题可导致死亡。",
+      "section": "减重手术副作用",
+      "strength": "一般共识",
+      "topics": [
+        "减肥与代谢",
+        "减重手术",
+        "死亡风险"
+      ],
+      "source_doc": "Bariatric Surgery Side Effects",
+      "org": "美国国家糖尿病与消化及肾脏疾病研究所 (NIDDK)",
+      "year": "2020",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/bariatric-surgery/side-effects",
+      "page": "1"
+    },
+    {
+      "id": "E-BARISE-006",
+      "claim": "减重手术后期可能出现胃或胃肠连接处狭窄，导致难以进食固体食物、恶心、呕吐和吞咽困难；也可能出现疝。",
+      "section": "减重手术副作用",
+      "strength": "一般共识",
+      "topics": [
+        "减肥与代谢",
+        "减重手术",
+        "狭窄",
+        "疝",
+        "呕吐"
+      ],
+      "source_doc": "Bariatric Surgery Side Effects",
+      "org": "美国国家糖尿病与消化及肾脏疾病研究所 (NIDDK)",
+      "year": "2020",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/bariatric-surgery/side-effects",
+      "page": "2"
+    },
+    {
+      "id": "E-BARISE-007",
+      "claim": "一些研究提示，减重手术（尤其是胃旁路术）可能改变身体吸收和分解酒精的方式，术后可能出现更多与酒精有关的问题。",
+      "section": "减重手术副作用",
+      "strength": "背景说明",
+      "topics": [
+        "减肥与代谢",
+        "减重手术",
+        "喝酒",
+        "胃旁路"
+      ],
+      "source_doc": "Bariatric Surgery Side Effects",
+      "org": "美国国家糖尿病与消化及肾脏疾病研究所 (NIDDK)",
+      "year": "2020",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/bariatric-surgery/side-effects",
+      "page": "2"
+    }
+  ]
+}

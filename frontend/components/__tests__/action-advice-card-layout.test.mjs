@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { singleResultSource } from './_singleSource.mjs'
 
-const source = readFileSync(new URL('../SingleResultPage.tsx', import.meta.url), 'utf8')
+const source = singleResultSource
 
 test('action header uses a circular audience icon and smaller condition title', () => {
   assert.match(source, /data-action-audience-icon[^>]*rounded-full/s)
@@ -15,7 +16,7 @@ test('action intro exposes the three generation principles', () => {
   assert.match(source, /data-action-principles[^>]*className="[^"]*divide-x[^"]*overflow-hidden/s)
   assert.match(source, /按人群区分/)
   assert.match(source, /按目标匹配/)
-  assert.match(source, /关注身体反应/)
+  assert.match(source, /看身体反应/)
 })
 
 test('caution and evidence rows reuse the same circular marker', () => {

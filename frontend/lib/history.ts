@@ -21,7 +21,8 @@ export function loadHistory(): HistoryRecord[] {
   if (typeof window === 'undefined') return []
   try {
     const value = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]')
-    return Array.isArray(value) ? value : []
+    // 坏掉的单条记录直接丢弃，不能让整个「我的」页面打不开
+    return Array.isArray(value) ? value.filter((item) => item && typeof item === 'object' && typeof item.claim === 'string' && item.result) : []
   } catch {
     return []
   }

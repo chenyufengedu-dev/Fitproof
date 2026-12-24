@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { singleResultSource } from './_singleSource.mjs'
 
 const liveModule = await import('../verify/liveVerification.mjs').catch(() => null)
 const pageSource = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8')
-const resultSource = readFileSync(new URL('../SingleResultPage.tsx', import.meta.url), 'utf8')
+const resultSource = singleResultSource
 const apiSource = readFileSync(new URL('../../lib/api.ts', import.meta.url), 'utf8')
 
 test('working and completed events update one real trace row', () => {
@@ -17,32 +18,36 @@ test('working and completed events update one real trace row', () => {
   assert.deepEqual(second[0], completed)
 })
 
-test('page exposes a dedicated real streaming rerun without sample cache or non-stream fallback', () => {
-  assert.match(pageSource, /function handleReverifySingleClaim/)
-  assert.match(pageSource, /onReverifyClaim=\{handleReverifySingleClaim\}/)
-  const rerun = pageSource.slice(
-    pageSource.indexOf('function handleReverifySingleClaim'),
+test('sample data answers from preset results without any network call', () => {
+  const verify = pageSource.slice(
+    pageSource.indexOf('async function handleVerifySingleClaim'),
     pageSource.indexOf('function renderVerifyContent'),
   )
-  assert.match(rerun, /verifyClaimStream/)
-  assert.doesNotMatch(rerun, /sampleVerifyResults|verifyClaim\(/)
+  const sampleReturn = verify.indexOf('if (sampleResult) return sampleResult')
+  assert.ok(sampleReturn > 0, 'sample results must short-circuit')
+  assert.ok(sampleReturn < verify.indexOf('verifyClaimStream'), 'sample check must come before the stream request')
+  assert.ok(sampleReturn < verify.indexOf('appendHistory'), 'sample results must not be written into history')
+  assert.doesNotMatch(pageSource, /handleReverifySingleClaim|onReverifyClaim/)
 })
 
-test('first diagnostic visit consumes live SSE state instead of cached replay timers', () => {
-  assert.match(resultSource, /onReverifyClaim:/)
-  assert.match(resultSource, /freshVerifyStates/)
-  assert.match(resultSource, /function runFreshClaim/)
-  assert.match(resultSource, /onReverifyClaim\(claim, index/)
+test('non-stream fallback only runs when the stream never started', () => {
+  assert.match(apiSource, /class StreamUnavailableError/)
+  assert.match(pageSource, /e instanceof StreamUnavailableError\) return verifyClaim\(/)
+})
+
+test('verification is on demand: nothing runs on mount, one request per claim', () => {
+  const mountEffect = resultSource.slice(resultSource.indexOf('mountedRef.current = true'), resultSource.indexOf('function retryClaim'))
+  assert.doesNotMatch(mountEffect, /runClaim/)
+  assert.match(resultSource, /const existing = runPromisesRef\.current\.get\(index\)/)
+  assert.doesNotMatch(resultSource, /runFreshClaim|freshVerifyStates|revealedClaims/)
+  assert.match(resultSource, /if \(shouldRun\) void runClaim\(claimIndex\)/)
   assert.match(resultSource, /mergeTraceStep/)
-  assert.doesNotMatch(resultSource, /scheduleTraceReplay|visibleTraceCount|visibleTraceSteps/)
 })
 
-test('successful rerun replaces the canonical claim and queues derived refresh', () => {
-  assert.match(resultSource, /function promoteFreshResult/)
-  assert.match(resultSource, /statesRef\.current = nextStates/)
-  assert.match(resultSource, /queueActionRefresh\(nextStates, true\)/)
+test('a newly verified claim marks advice stale and invalidates the poster', () => {
+  assert.match(resultSource, /derivedRefreshNeededRef\.current = true/)
+  assert.match(resultSource, /function invalidateSharePoster/)
   assert.match(resultSource, /setShareBlob\(null\)/)
-  assert.match(resultSource, /setRevealedClaims/)
 })
 
 test('action advice remains visible while a shared refresh promise runs', () => {
@@ -53,7 +58,7 @@ test('action advice remains visible while a shared refresh promise runs', () => 
 })
 
 test('share stays clickable and waits for live verification and latest actions', () => {
-  assert.match(resultSource, /freshRunPromisesRef/)
+  assert.match(resultSource, /runPromisesRef/)
   assert.match(resultSource, /await Promise\.allSettled/)
   assert.match(resultSource, /await actionsRefreshPromiseRef\.current/)
   assert.match(resultSource, /buildShareRequest\(source, statesRef\.current, singleActionsRef\.current\)/)

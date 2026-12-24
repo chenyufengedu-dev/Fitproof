@@ -17,7 +17,9 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+import hmac
+
+from fastapi import APIRouter, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, StrictStr, field_validator
 
@@ -199,8 +201,23 @@ def contribution_stats() -> dict[str, int]:
     return {"pending": counts.get("pending", 0), "approved": counts.get("approved", 0)}
 
 
+def _require_admin(token: str | None) -> None:
+    """复核接口只给专家用。没配置 CONTRIB_ADMIN_TOKEN 时整个复核功能关闭（返回 404），
+    不会因为忘记配置而对公网敞开「任何人都能把贡献改成已通过」。"""
+    expected = os.getenv("CONTRIB_ADMIN_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not token or not hmac.compare_digest(token, expected):
+        raise HTTPException(status_code=403, detail="需要复核权限")
+
+
 @router.post("/api/contrib/{contribution_id}/review")
-def review_contribution(contribution_id: str, payload: ReviewRequest) -> dict[str, str]:
+def review_contribution(
+    contribution_id: str,
+    payload: ReviewRequest,
+    x_admin_token: Annotated[str | None, Header()] = None,
+) -> dict[str, str]:
+    _require_admin(x_admin_token)
     if len(contribution_id) > 64:
         raise HTTPException(status_code=400, detail="无效的贡献 ID")
     status = "approved" if payload.action == "approve" else "rejected"
@@ -215,7 +232,9 @@ def review_contribution(contribution_id: str, payload: ReviewRequest) -> dict[st
 
 
 @router.get("/api/contrib/review-page", response_class=HTMLResponse)
-def review_page() -> str:
+def review_page(token: Annotated[str | None, Query(max_length=256)] = None) -> str:
+    # 打开方式：/api/contrib/review-page?token=<CONTRIB_ADMIN_TOKEN>
+    _require_admin(token)
     with _connect() as connection:
         rows = connection.execute(
             "SELECT * FROM pending_review WHERE status = 'pending' ORDER BY created_at ASC"
@@ -232,4 +251,4 @@ def review_page() -> str:
     ) or "<p>暂无待审核贡献。</p>"
     return f"""<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>FitProof 贡献复核</title>
 <style>body{{font:16px system-ui;max-width:760px;margin:32px auto;padding:0 16px;color:#18312c}}article{{border:1px solid #d8e5e1;border-radius:10px;margin:12px 0;padding:14px}}input{{width:60%;padding:7px;margin-right:8px}}button{{margin-right:6px;padding:7px 12px}}</style></head>
-<body><h1>用户贡献待审核</h1>{items}<script>document.addEventListener('click',async e=>{{const b=e.target;if(!(b instanceof HTMLButtonElement))return;const a=b.dataset.action;if(!a)return;const card=b.closest('article');const note=card.querySelector('input').value;const r=await fetch('/api/contrib/'+card.dataset.id+'/review',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{action:a,note}})}});if(r.ok)card.remove();else alert('操作失败');}})</script></body></html>"""
+<body><h1>用户贡献待审核</h1>{items}<script>document.addEventListener('click',async e=>{{const b=e.target;if(!(b instanceof HTMLButtonElement))return;const a=b.dataset.action;if(!a)return;const card=b.closest('article');const note=card.querySelector('input').value;const t=new URLSearchParams(location.search).get('token')||'';const r=await fetch('/api/contrib/'+card.dataset.id+'/review',{{method:'POST',headers:{{'Content-Type':'application/json','X-Admin-Token':t}},body:JSON.stringify({{action:a,note}})}});if(r.ok)card.remove();else alert('操作失败');}})</script></body></html>"""

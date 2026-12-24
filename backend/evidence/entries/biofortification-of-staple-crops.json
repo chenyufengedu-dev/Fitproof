@@ -1,0 +1,44 @@
+{
+  "doc": "Biofortification of staple crops",
+  "org": "世界卫生组织 (WHO)",
+  "year": "",
+  "url": "https://www.who.int/tools/elena/interventions/biofortification",
+  "complete": true,
+  "done_windows": 2,
+  "count": 2,
+  "entries": [
+    {
+      "id": "E-WHOBIOFORT-001",
+      "claim": "生物强化是通过农艺措施、常规育种或现代生物技术，在作物生长过程中提高其营养含量，与加工时添加营养素的常规强化不同。",
+      "section": "Overview",
+      "strength": "背景说明",
+      "topics": [
+        "WHO营养干预",
+        "生物强化",
+        "主粮",
+        "营养强化"
+      ],
+      "source_doc": "Biofortification of staple crops",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/biofortification",
+      "page": "1"
+    },
+    {
+      "id": "E-WHOBIOFORT-002",
+      "claim": "对于主粮作物生物强化，WHO认为仍需更多研究，尚未提出具体建议。",
+      "section": "WHO Recommendations",
+      "strength": "背景说明",
+      "topics": [
+        "WHO营养干预",
+        "生物强化",
+        "主粮"
+      ],
+      "source_doc": "Biofortification of staple crops",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/biofortification",
+      "page": "2"
+    }
+  ]
+}

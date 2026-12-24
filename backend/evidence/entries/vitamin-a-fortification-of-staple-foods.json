@@ -1,0 +1,44 @@
+{
+  "doc": "Vitamin A fortification of staple foods",
+  "org": "世界卫生组织 (WHO)",
+  "year": "",
+  "url": "https://www.who.int/tools/elena/interventions/vitamina-fortification",
+  "complete": true,
+  "done_windows": 2,
+  "count": 2,
+  "entries": [
+    {
+      "id": "E-WHOVAFORT-001",
+      "claim": "研究显示，食用强化维生素A的食品可以改善人体维生素A营养状况。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "维生素A",
+        "强化食品"
+      ],
+      "source_doc": "Vitamin A fortification of staple foods",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/vitamina-fortification",
+      "page": "2"
+    },
+    {
+      "id": "E-WHOVAFORT-002",
+      "claim": "对于在主食中强化维生素A，WHO认为仍需更多研究，尚未提出具体建议。",
+      "section": "WHO Recommendations",
+      "strength": "背景说明",
+      "topics": [
+        "WHO营养干预",
+        "维生素A",
+        "强化食品",
+        "主食"
+      ],
+      "source_doc": "Vitamin A fortification of staple foods",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/vitamina-fortification",
+      "page": "2"
+    }
+  ]
+}

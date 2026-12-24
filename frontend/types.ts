@@ -4,54 +4,6 @@ export interface VideoRef {
   time: string
 }
 
-export interface Consensus {
-  point: string
-  video_refs?: VideoRef[]
-  authority_ids?: string[]
-  screen_evidence?: string
-}
-
-export interface ConflictPosition {
-  argument: string
-  video_refs?: VideoRef[]
-  screen_evidence?: string
-}
-
-export interface Conflict {
-  topic: string
-  pro: ConflictPosition
-  con: ConflictPosition
-  evidence_note?: string
-  authority_ids?: string[]
-}
-
-export interface Recommendation {
-  condition: string
-  advice: string
-  steps?: Array<string | { text: string; icon?: string }>
-  /** 推荐的具体做法（快走/慢跑/血糖监测）。没有可选做法的话题为空数组。 */
-  methods?: Array<string | { text: string; icon?: string }>
-  /** 适用分档，决定卡片配色。后端已做白名单校验，异常值回落「谨慎理解」。 */
-  tier?: '适用参考' | '谨慎理解' | string
-  cautions?: string[]
-  video_refs?: VideoRef[]
-  authority_ids?: string[]
-  screen_evidence?: string
-}
-
-export interface Misleading {
-  claim: string
-  video_refs?: VideoRef[]
-  correction: string
-  authority_ids?: string[]
-}
-
-export interface Authority {
-  id: string
-  name: string
-  note: string
-}
-
 export interface Reference {
   id: number
   author: string
@@ -85,6 +37,8 @@ export interface EvidenceEntry {
   page?: string
   score?: number
   evidence_tier?: '结论' | '全文' | '无' | string
+  /** authority=指南/官方机构，research=期刊研究，popular=科普资料。旧记录可能没有。 */
+  source_level?: 'authority' | 'research' | 'popular' | string
 }
 
 export interface TraceStep {
@@ -141,38 +95,33 @@ export interface Keyframe {
   image?: string
 }
 
+export type ContentScope = 'explicit_claim' | 'implicit_guidance' | 'health_context_only' | 'unrelated'
+
 export interface SingleAnalyzeResponse {
+  status: 'accepted'
+  scope: 'explicit_claim' | 'implicit_guidance'
   reference: Omit<Reference, 'claim'> & { claim?: string }
   claims: Claim[]
   keyframes: Keyframe[]
   topic: string
 }
 
-export interface SingleSampleData extends SingleAnalyzeResponse {
+export interface SingleAnalyzeRejectedResponse {
+  status: 'rejected'
+  scope: 'health_context_only' | 'unrelated'
+  reason: string
+  matched_text: string[]
+  reference: Omit<Reference, 'claim'> & { claim?: string }
+}
+
+export type SingleAnalyzeResult = SingleAnalyzeResponse | SingleAnalyzeRejectedResponse
+
+export interface SingleSampleData extends Omit<SingleAnalyzeResponse, 'status' | 'scope'> {
+  scope?: 'explicit_claim' | 'implicit_guidance'
   sample_verify_results: VerifyResult[]
+  sample_actions: SingleActionAdvice[]
   sample_verified_claim_index?: number
   sample_verify_result?: VerifyResult
 }
 
-export interface Analysis {
-  one_line_summary: string
-  consensus: Consensus[]
-  conflicts: Conflict[]
-  recommendations: Recommendation[]
-  references: Reference[]
-  misleading?: Misleading[]
-  authorities?: Authority[]
-}
-
-export interface PresetData {
-  topic: string
-  links: string[]
-  analysis: Analysis
-}
-
-export interface ChatMessage {
-  role: 'user' | 'assistant'
-  content: string
-}
-
-export type PageState = 'input' | 'loading' | 'result' | 'refs' | 'singleClaims' | 'singleVerify'
+export type PageState = 'input' | 'loading' | 'singleClaims'

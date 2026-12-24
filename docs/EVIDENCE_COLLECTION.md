@@ -37,7 +37,7 @@
 ## 三、怎么操作（每份文件 3 步）
 
 1. **下载**：从官方网站下载 PDF（或网页版另存为 PDF）。
-2. **命名并存放**：文件名用拼音或英文短名，如 `yunqi-shanshi-zhinan-2022.pdf`，放进 `backend/evidence/raw/` 文件夹。
+2. **命名并存放**：文件名用拼音或英文短名，如 `yunqi-shanshi-zhinan-2022.pdf`，放进 `backend/evidence/private/raw/` 文件夹。
 3. **登记**：在下面第四节的表格里加一行（直接编辑本文件，或另建共享表格同步给负责人）。
 
 ⚠️ 注意：
