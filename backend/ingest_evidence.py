@@ -98,8 +98,8 @@ def ocr_engine():
     return _ocr
 
 
-# 用快模型（非推理）做拆条：max_tokens 4096 足够，不会有推理模型的空 content 问题
-def llm(prompt: str, model: str, max_tokens: int = 4096) -> str:
+# deepseek-v4-flash 也会先花 token 在隐藏推理上：曾经给 4096，有 16 份文献因此拆出 0 条
+def llm(prompt: str, model: str, max_tokens: int = 8192) -> str:
     resp = client().chat.completions.create(
         model=model,
         messages=[{"role": "user", "content": prompt}],
@@ -107,7 +107,22 @@ def llm(prompt: str, model: str, max_tokens: int = 4096) -> str:
         temperature=0.2,
         response_format={"type": "json_object"},
     )
-    return resp.choices[0].message.content or ""
+    choice = resp.choices[0]
+    if choice.finish_reason == "length" or not (choice.message.content or "").strip():
+        raise RuntimeError(f"模型没有给出完整结果（{choice.finish_reason}）")
+    return choice.message.content
+
+
+def extract_window(prompt: str, model: str, attempts: int = 3) -> list[dict]:
+    """拆一个窗口。失败要抛出去，不能当成「这几页没有结论」。"""
+    for attempt in range(attempts):
+        try:
+            return json.loads(llm(prompt, model=model))["entries"]
+        except Exception as exc:
+            if attempt == attempts - 1:
+                raise
+            print(f"  [重试] {str(exc)[:80]}")
+            time.sleep(2 ** attempt)
 
 
 def parse_page_range(s: str, total: int):
@@ -252,23 +267,28 @@ def ingest_one(pdf, org, doc_name, year="", url="", topic="", pages="",
 
     out = os.path.join(ENTRIES_DIR, f"{cache_key}.json")
 
-    def save(entries, complete, done_windows):
+    failed_windows: list[int] = []
+
+    def save(entries, complete, done_windows, failed):
         """把当前进度写盘。complete=False 表示还没跑完（断点续存），杀掉也不丢已拆的。"""
         with open(out, "w", encoding="utf-8") as f:
             json.dump({"doc": doc_name, "org": org, "year": year, "url": url,
                        "complete": complete, "done_windows": done_windows,
+                       **({"failed_windows": failed} if failed else {}),
                        "count": len(entries), "entries": entries},
                       f, ensure_ascii=False, indent=2)
 
     # 断点续存：若已有未完成的进度文件，从上次的窗口接着跑（除非 force）
     entries = []
     start_win = 0
+    retry_windows: set[int] = set()
     if not force and os.path.exists(out):
         try:
             prev = json.load(open(out, encoding="utf-8"))
-            if not prev.get("complete", False) and prev.get("entries"):
-                entries = prev["entries"]
+            if not prev.get("complete", False) and (prev.get("entries") or prev.get("failed_windows")):
+                entries = prev.get("entries") or []
                 start_win = prev.get("done_windows", 0)
+                retry_windows = set(prev.get("failed_windows") or [])
                 print(f"  [续跑] 检测到未完成进度：已有 {len(entries)} 条，从第 {start_win} 个窗口继续")
         except Exception:
             pass
@@ -278,19 +298,19 @@ def ingest_one(pdf, org, doc_name, year="", url="", topic="", pages="",
     windows = list(range(0, len(page_list), window))
     total_win = len(windows)
     for wi, i in enumerate(windows):
-        if wi < start_win:
+        if wi < start_win and wi not in retry_windows:
             continue
         win_pages = page_list[i:i + window]
         window_text = "\n".join(texts[p] for p in win_pages if texts[p].strip())
         page_label = f"{win_pages[0] + 1}-{win_pages[-1] + 1}"
         if len(window_text.strip()) >= 40:
             try:
-                raw = llm(extract_prompt(meta, window_text, page_label), model=model)
-                data = json.loads(raw)
+                found = extract_window(extract_prompt(meta, window_text, page_label), model)
             except Exception as e:
-                print(f"  [warn] 页 {page_label} 抽取失败，跳过: {str(e)[:80]}")
-                data = {"entries": []}
-            for e in data.get("entries", []):
+                print(f"  [warn] 页 {page_label} 抽取失败，记下来，下次运行会补: {str(e)[:80]}")
+                failed_windows.append(wi)
+                found = []
+            for e in found:
                 claim = (e.get("claim") or "").strip()
                 if not claim:
                     continue
@@ -307,11 +327,14 @@ def ingest_one(pdf, org, doc_name, year="", url="", topic="", pages="",
             print(f"  窗口 {wi + 1}/{total_win}（页{page_label}）：累计 {len(entries)} 条", flush=True)
         # 每 5 个窗口存一次盘（断点续存），中途被杀也不丢进度
         if (wi + 1) % 5 == 0:
-            save(entries, complete=False, done_windows=wi + 1)
+            pending = [w for w in retry_windows if w > wi]
+            save(entries, complete=False, done_windows=max(wi + 1, start_win), failed=failed_windows + pending)
         time.sleep(0.2)
 
-    save(entries, complete=True, done_windows=total_win)
-    print(f"[ingest] 完成，共 {len(entries)} 条 → {out}\n")
+    save(entries, complete=not failed_windows, done_windows=total_win, failed=failed_windows)
+    if failed_windows:
+        print(f"[ingest] 有 {len(failed_windows)} 个窗口失败，未标记完成；重跑同一条命令会只补这些窗口")
+    print(f"[ingest] 共 {len(entries)} 条 → {out}\n")
     return len(entries)
 
 

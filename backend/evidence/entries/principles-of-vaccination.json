@@ -5,6 +5,177 @@
   "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
   "complete": true,
   "done_windows": 2,
-  "count": 0,
-  "entries": []
+  "count": 10,
+  "entries": [
+    {
+      "id": "E-CDCVAX-001",
+      "claim": "接种疫苗产生的免疫反应通常与自然感染相似，但接种者不必承受疾病本身及其可能的并发症。",
+      "section": "主动免疫",
+      "strength": "一般共识",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "疫苗",
+        "自然感染",
+        "免疫"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "2"
+    },
+    {
+      "id": "E-CDCVAX-002",
+      "claim": "自身产生的主动免疫通常可持续多年，往往可达终身；从他人获得抗体的被动免疫则只是暂时的。",
+      "section": "主动免疫",
+      "strength": "一般共识",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "主动免疫",
+        "被动免疫",
+        "持续时间"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "2"
+    },
+    {
+      "id": "E-CDCVAX-003",
+      "claim": "足月婴儿从母体获得的抗体可在出生后头几个月内预防某些疾病，但保护是暂时的，对麻疹、风疹、破伤风的保护优于对脊髓灰质炎、百日咳。",
+      "section": "被动免疫",
+      "strength": "一般共识",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "母传抗体",
+        "婴儿",
+        "疫苗"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "1"
+    },
+    {
+      "id": "E-CDCVAX-004",
+      "claim": "灭活疫苗不含活的病原体，不能在体内复制，因此即使是免疫缺陷者也不会因接种而患上该病。",
+      "section": "灭活疫苗",
+      "strength": "一般共识",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "灭活疫苗",
+        "安全性",
+        "感染"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "3"
+    },
+    {
+      "id": "E-CDCVAX-005",
+      "claim": "减毒活疫苗通常不会引起自然感染那样的疾病；即使出现，一般也比自然患病轻得多。",
+      "section": "减毒活疫苗",
+      "strength": "一般共识",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "减毒活疫苗",
+        "副作用",
+        "安全性"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "3"
+    },
+    {
+      "id": "E-CDCVAX-006",
+      "claim": "免疫功能低下者（如白血病、HIV感染、使用某些药物的人）接种减毒活疫苗，可能发生严重甚至致命的感染。",
+      "section": "减毒活疫苗",
+      "strength": "一般共识",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "减毒活疫苗",
+        "免疫低下",
+        "禁忌"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "3"
+    },
+    {
+      "id": "E-CDCVAX-007",
+      "claim": "灭活疫苗通常需要接种多剂：第一剂一般不产生保护性免疫，第二剂或第三剂后才产生；部分灭活疫苗还需要定期加强。",
+      "section": "灭活疫苗",
+      "strength": "一般共识",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "灭活疫苗",
+        "加强针",
+        "多剂接种"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "3"
+    },
+    {
+      "id": "E-CDCVAX-008",
+      "claim": "注射用减毒活疫苗多数人接种一剂即可产生免疫，但少数人首剂无反应，因此麻腮风等疫苗建议接种第二剂。",
+      "section": "减毒活疫苗",
+      "strength": "一般共识",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "麻腮风疫苗",
+        "第二剂",
+        "减毒活疫苗"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "3"
+    },
+    {
+      "id": "E-CDCVAX-009",
+      "claim": "减毒活疫苗容易因受热和光照而损坏或失效，必须小心储存和处理。",
+      "section": "减毒活疫苗",
+      "strength": "一般共识",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "减毒活疫苗",
+        "储存",
+        "冷链"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "3"
+    },
+    {
+      "id": "E-CDCVAX-010",
+      "claim": "年龄、营养状况、遗传和合并疾病等因素可能影响人体对疫苗的免疫反应。",
+      "section": "影响免疫反应的因素",
+      "strength": "背景说明",
+      "topics": [
+        "婴幼儿喂养儿童用药疫苗犹豫",
+        "疫苗",
+        "免疫反应",
+        "营养"
+      ],
+      "source_doc": "Principles of Vaccination",
+      "org": "美国疾病控制与预防中心 (CDC)",
+      "year": "2024",
+      "url": "https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-1-principles-of-vaccination.html",
+      "page": "2"
+    }
+  ]
 }

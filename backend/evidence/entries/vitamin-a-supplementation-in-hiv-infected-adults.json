@@ -5,6 +5,43 @@
   "url": "https://www.who.int/tools/elena/interventions/vitamina-hiv-adults",
   "complete": true,
   "done_windows": 1,
-  "count": 0,
-  "entries": []
+  "count": 2,
+  "entries": [
+    {
+      "id": "E-WHOVAHIV-001",
+      "claim": "成年HIV感染者补充维生素A的研究结果不一致，多数研究未显示明确益处；WHO认为仍需更多研究，尚未提出具体建议。",
+      "section": "WHO Recommendations",
+      "strength": "背景说明",
+      "topics": [
+        "WHO营养干预",
+        "维生素A",
+        "HIV",
+        "艾滋病",
+        "补充剂"
+      ],
+      "source_doc": "Vitamin A supplementation in HIV-infected adults",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/vitamina-hiv-adults",
+      "page": "2"
+    },
+    {
+      "id": "E-WHOVAHIV-002",
+      "claim": "维生素A缺乏可导致夜盲症等视力损害，并可能增加儿童因麻疹、腹泻等感染而患病和死亡的风险。",
+      "section": "Overview",
+      "strength": "一般共识",
+      "topics": [
+        "WHO营养干预",
+        "维生素A",
+        "缺乏",
+        "夜盲症",
+        "麻疹"
+      ],
+      "source_doc": "Vitamin A supplementation in HIV-infected adults",
+      "org": "世界卫生组织 (WHO)",
+      "year": "",
+      "url": "https://www.who.int/tools/elena/interventions/vitamina-hiv-adults",
+      "page": "1"
+    }
+  ]
 }

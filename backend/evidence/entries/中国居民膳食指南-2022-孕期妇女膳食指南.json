@@ -5,6 +5,236 @@
   "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
   "complete": true,
   "done_windows": 2,
-  "count": 0,
-  "entries": []
+  "count": 13,
+  "entries": [
+    {
+      "id": "E-YQFN2022-001",
+      "claim": "备孕和孕期妇女每天应补充叶酸0.4毫克。",
+      "section": "备孕、孕期 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "叶酸",
+        "备孕",
+        "孕期"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "1"
+    },
+    {
+      "id": "E-YQFN2022-002",
+      "claim": "备孕和孕期妇女应常吃含铁丰富的食物，选用碘盐，合理补充叶酸和维生素D。",
+      "section": "备孕和孕期 核心推荐",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "铁",
+        "碘盐",
+        "叶酸",
+        "维生素D",
+        "孕期"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "2"
+    },
+    {
+      "id": "E-YQFN2022-003",
+      "claim": "孕妇贫血严重时，应在医生指导下补充铁剂。",
+      "section": "孕期 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "贫血",
+        "铁剂",
+        "孕妇"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "1"
+    },
+    {
+      "id": "E-YQFN2022-004",
+      "claim": "孕吐严重者可少量多餐，但要保证摄入含必需量碳水化合物的食物。",
+      "section": "备孕和孕期 核心推荐",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "孕吐",
+        "碳水化合物",
+        "少量多餐"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "2"
+    },
+    {
+      "id": "E-YQFN2022-005",
+      "claim": "孕早期的食物量与备孕期相同，不需要额外增加。",
+      "section": "孕期 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "孕早期",
+        "一人吃两人补",
+        "食量"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "1"
+    },
+    {
+      "id": "E-YQFN2022-006",
+      "claim": "孕中期和孕晚期应适量增加奶、鱼、禽、蛋、瘦肉：奶类每天300～500克；鱼禽蛋肉类孕中期每天150～200克，孕晚期每天175～225克。",
+      "section": "孕期 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "孕中期",
+        "孕晚期",
+        "牛奶",
+        "鱼",
+        "肉"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "1"
+    },
+    {
+      "id": "E-YQFN2022-007",
+      "claim": "应调整孕前体重至正常范围，保证孕期体重适宜增长；孕期宜每周测量体重。",
+      "section": "备孕和孕期 核心推荐",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "孕期体重",
+        "备孕",
+        "体重增长"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "1-2"
+    },
+    {
+      "id": "E-YQFN2022-008",
+      "claim": "备孕和孕期妇女应经常户外活动，不吸烟、不饮酒，并远离二手烟。",
+      "section": "备孕和孕期 核心推荐",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "孕期运动",
+        "喝酒",
+        "吸烟"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "1-2"
+    },
+    {
+      "id": "E-YQFN2022-009",
+      "claim": "孕中晚期每天宜饮水1700毫升，少喝含糖饮料；加碘食盐每天5克。",
+      "section": "孕期 膳食宝塔",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "喝水",
+        "含糖饮料",
+        "盐",
+        "孕期"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "1"
+    },
+    {
+      "id": "E-YQFN2022-010",
+      "claim": "产褥期（坐月子）饮食应多样但不过量，并在整个哺乳期坚持营养均衡。",
+      "section": "哺乳期 核心推荐",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "坐月子",
+        "产褥期",
+        "哺乳期"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "4"
+    },
+    {
+      "id": "E-YQFN2022-011",
+      "claim": "哺乳期应适量增加富含优质蛋白质和维生素A的动物性食物及海产品，选用碘盐，合理补充维生素D。",
+      "section": "哺乳期 核心推荐",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "哺乳期",
+        "蛋白质",
+        "海产品",
+        "维生素D"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "4"
+    },
+    {
+      "id": "E-YQFN2022-012",
+      "claim": "哺乳期应多喝汤和水，限制浓茶和咖啡，忌烟酒；每天宜饮水2100毫升。",
+      "section": "哺乳期 核心推荐",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "哺乳期",
+        "咖啡",
+        "浓茶",
+        "喝汤",
+        "喝酒"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "3-4"
+    },
+    {
+      "id": "E-YQFN2022-013",
+      "claim": "哺乳期应增加身体活动，促进产后恢复健康体重。",
+      "section": "哺乳期 核心推荐",
+      "strength": "指南推荐",
+      "topics": [
+        "孕期与哺乳期营养",
+        "产后",
+        "运动",
+        "减重"
+      ],
+      "source_doc": "中国居民膳食指南（2022）：孕期妇女膳食指南",
+      "org": "中国营养学会 (CNS)",
+      "year": "2022",
+      "url": "https://dg.cnsoc.org/article/04/hjgfxca3Ra69sKbvqDETbg.html",
+      "page": "4"
+    }
+  ]
 }

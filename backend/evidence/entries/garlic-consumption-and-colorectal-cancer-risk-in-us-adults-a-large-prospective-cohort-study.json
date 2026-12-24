@@ -5,6 +5,42 @@
   "url": "https://cdas.cancer.gov/publications/1810/",
   "complete": true,
   "done_windows": 1,
-  "count": 0,
-  "entries": []
+  "count": 2,
+  "entries": [
+    {
+      "id": "E-GARLICCRC-001",
+      "claim": "一项纳入58508名55～74岁美国人的队列研究发现，适量吃大蒜与结直肠癌风险较低有关（风险比0.70），但呈U形关系，并非吃得越多风险越低；作者认为仍需更多前瞻性研究验证。",
+      "section": "结果与结论",
+      "strength": "背景说明",
+      "topics": [
+        "癌症预防/防癌谣言",
+        "大蒜",
+        "结直肠癌",
+        "防癌"
+      ],
+      "source_doc": "Garlic consumption and colorectal cancer risk in US adults: a large prospective cohort study",
+      "org": "营养学前沿 (Frontiers in Nutrition)",
+      "year": "2023",
+      "url": "https://cdas.cancer.gov/publications/1810/",
+      "page": "2"
+    },
+    {
+      "id": "E-GARLICCRC-002",
+      "claim": "该队列研究中，吃大蒜与结直肠癌风险较低的关联见于男性，未见于女性；见于远端结直肠癌，未见于近端结肠癌。",
+      "section": "亚组分析",
+      "strength": "背景说明",
+      "topics": [
+        "癌症预防/防癌谣言",
+        "大蒜",
+        "结直肠癌",
+        "男性",
+        "女性"
+      ],
+      "source_doc": "Garlic consumption and colorectal cancer risk in US adults: a large prospective cohort study",
+      "org": "营养学前沿 (Frontiers in Nutrition)",
+      "year": "2023",
+      "url": "https://cdas.cancer.gov/publications/1810/",
+      "page": "2"
+    }
+  ]
 }
