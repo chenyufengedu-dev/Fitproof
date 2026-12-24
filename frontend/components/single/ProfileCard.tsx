@@ -56,13 +56,13 @@ export default function ProfileCard({ data, onOpenOverview }: { data: SingleAnal
         </>
       ) : (
         <div className="flex h-full items-center justify-center px-6 text-center">
-          <span className="text-[11px] font-medium leading-relaxed text-[#0B6E63]">
+          <span className="text-[12px] font-medium leading-relaxed text-[#0B6E63]">
             {hasVideoUrl ? '封面暂不可用，点击在抖音看原视频' : '视频封面暂不可用'}
           </span>
         </div>
       )}
       {hasVideoUrl && (
-        <span className="absolute right-2 top-2 rounded-full bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
+        <span className="absolute right-2 top-2 rounded-full bg-slate-900/75 px-2 py-0.5 text-[12px] font-medium text-white backdrop-blur-sm">
           点击查看视频
         </span>
       )}
@@ -92,7 +92,7 @@ export default function ProfileCard({ data, onOpenOverview }: { data: SingleAnal
           {topicTags.length > 0 && (
             <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto whitespace-nowrap">
               {topicTags.map((tag, index) => (
-                <span key={`${tag}-${index}`} className="shrink-0 rounded-md border border-[#E4E8EE] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                <span key={`${tag}-${index}`} className="shrink-0 rounded-md border border-[#E4E8EE] bg-[#F8FAFC] px-2 py-0.5 text-[12px] font-medium text-slate-700">
                   <span className="text-slate-600">#</span> {tag}
                 </span>
               ))}
@@ -108,9 +108,9 @@ export default function ProfileCard({ data, onOpenOverview }: { data: SingleAnal
             </span>
             <div className="min-w-0 flex-1">
               <p className="whitespace-nowrap text-[12px] font-semibold leading-tight text-slate-700">{author}</p>
-              <p className="mt-0.5 text-[11px] leading-tight text-slate-600">视频作者</p>
+              <p className="mt-0.5 text-[12px] leading-tight text-slate-600">视频作者</p>
             </div>
-            {(durationLabel || publishedAt) && <div className="flex shrink-0 translate-y-[9px] items-center gap-3 whitespace-nowrap text-[11px] leading-tight text-slate-600">{durationLabel && <span className="inline-flex items-center gap-1"><svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.25" /><path d="M8 4.9v3.35l2.25 1.35" strokeLinecap="round" strokeLinejoin="round" /></svg>时长 {durationLabel}</span>}{publishedAt && <span className="inline-flex items-center gap-1"><svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="2.75" y="3.5" width="10.5" height="9.25" rx="1.25" /><path d="M5.25 2.5v2M10.75 2.5v2M2.75 6.25h10.5" strokeLinecap="round" /></svg>发布 {publishedAt}</span>}</div>}
+            {(durationLabel || publishedAt) && <div className="flex shrink-0 translate-y-[9px] items-center gap-3 whitespace-nowrap text-[12px] leading-tight text-slate-600">{durationLabel && <span className="inline-flex items-center gap-1"><svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.25" /><path d="M8 4.9v3.35l2.25 1.35" strokeLinecap="round" strokeLinejoin="round" /></svg>时长 {durationLabel}</span>}{publishedAt && <span className="inline-flex items-center gap-1"><svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="2.75" y="3.5" width="10.5" height="9.25" rx="1.25" /><path d="M5.25 2.5v2M10.75 2.5v2M2.75 6.25h10.5" strokeLinecap="round" /></svg>发布 {publishedAt}</span>}</div>}
           </div>
           {/* 成分条：把 signal 分布做成一根横向堆叠条，一眼看懂「几分靠谱几分存疑」。
               这是核验前已有数据的可视化，不与卡02的可点击明细列表重复。

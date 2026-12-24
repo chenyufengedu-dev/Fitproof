@@ -76,7 +76,7 @@ export default function OverviewCard({ data, states, onOpenClaim }: { data: Sing
                   className="w-full rounded-[16px] border border-[#E6EEF0] bg-white px-3 py-2.5 text-left shadow-[0_3px_10px_rgba(15,60,58,0.04)] transition hover:border-[#D5E4E4] hover:shadow-[0_5px_14px_rgba(15,60,58,0.06)]"
                 >
                   <div className="flex items-center gap-2">
-                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold tabular-nums ${c.number}`}>{String(index + 1).padStart(2, '0')}</span>
+                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-[12px] font-bold tabular-nums ${c.number}`}>{String(index + 1).padStart(2, '0')}</span>
                     <span className={`t-micro shrink-0 rounded-md px-1.5 py-0.5 font-semibold ${c.tag}`}>{group}</span>
                     <span className="min-w-0 flex-1" />
                     {(() => {

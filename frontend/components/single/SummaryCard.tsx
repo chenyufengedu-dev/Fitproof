@@ -32,7 +32,7 @@ export function SummaryFact({
 }
 
 export function VerdictSummaryItem({ claim, result, relatedAction, actionsLoading, expanded, onToggleCorrection }: { claim: Claim; result: VerifyResult; relatedAction?: SingleActionAdvice; actionsLoading: boolean; expanded: boolean; onToggleCorrection: () => void }) {
-  const tone = summaryVerdictTone(result, claim.signal)
+  const tone = summaryVerdictTone(result)
   const firstEvidence = result.evidence?.[0]
   const evidenceBasis = firstEvidence
     ? [firstEvidence.org, firstEvidence.source_doc].filter(Boolean).join(' · ')
@@ -49,12 +49,12 @@ export function VerdictSummaryItem({ claim, result, relatedAction, actionsLoadin
       <div className="flex items-start gap-2.5">
         <ClaimIcon icon={resolvedClaimIcon(claim)} borderless imageClassName="h-[88%] w-[88%]" className="h-11 w-11 shadow-[0_3px_8px_rgba(15,80,74,0.12)]" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tone.labelClass}`}>
+          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5">
+            <span className={`inline-flex shrink-0 items-center whitespace-nowrap gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-bold ${tone.labelClass}`}>
               <svg data-summary-diagnosis-icon className="h-3.5 w-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.1v3.4M8 4.75v.1" strokeLinecap="round" /></svg>
               {tone.label}
             </span>
-            <span className={`inline-block shrink-0 -rotate-2 rounded-[8px] border-2 bg-white px-2 py-1 text-[11px] font-black leading-tight ${tone.stampClass}`}>{tone.stamp}</span>
+            <span className={`inline-block shrink-0 -rotate-2 rounded-[8px] border-2 bg-white px-2 py-1 text-[12px] font-black leading-tight ${tone.stampClass}`}>{tone.stamp}</span>
           </div>
           <p data-summary-quote className="t-label mt-1.5 line-clamp-2 font-bold leading-[1.45] text-slate-950">
             <span data-summary-quote-mark className="t-verdict mr-0.5 text-[#20B8A8]" style={{ fontWeight: 900 }}>“</span>{claim.claim}<span data-summary-quote-mark className="t-verdict ml-0.5 text-[#20B8A8]" style={{ fontWeight: 900 }}>”</span>
@@ -94,11 +94,8 @@ export default function SummaryCard({ claims, states, actions, actionsLoading, s
   const completed = states
     .map((state, index) => ({ state, claim: claims[index], index }))
     .filter((item): item is { state: VerifyState & { status: 'done'; result: VerifyResult }; claim: Claim; index: number } => item.state.status === 'done' && Boolean(item.state.result) && Boolean(item.claim))
-  const cautionary = completed.filter(({ claim, state }) => {
-    const tone = summaryVerdictTone(state.result, claim.signal)
-    return tone.kind !== 'accepted'
-  })
-  const accepted = completed.filter(({ claim, state }) => summaryVerdictTone(state.result, claim.signal).kind === 'accepted')
+  const cautionary = completed.filter(({ state }) => summaryVerdictTone(state.result).kind !== 'good')
+  const accepted = completed.filter(({ state }) => summaryVerdictTone(state.result).kind === 'good')
   const featured = [...cautionary, ...accepted.slice(0, Math.max(0, 3 - cautionary.length))]
 
   return (
@@ -109,7 +106,7 @@ export default function SummaryCard({ claims, states, actions, actionsLoading, s
             <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.75" /><path d="m8.2 12.05 2.4 2.4 5.2-5.25" strokeLinecap="round" strokeLinejoin="round" /></svg>
             <span className="t-micro truncate font-bold">{isReviewing ? '只汇总已核验的说法' : '全部说法已核验'}</span>
           </span>
-          <span className="t-micro shrink-0 text-right text-slate-600">{isReviewing ? `已核验 ${completedCount} / ${claims.length} 条` : `已核验 ${completedCount} 条说法 · 输出重点误导风险`}</span>
+          <span className="t-micro shrink-0 text-right text-slate-600">{isReviewing ? `已核验 ${completedCount} / ${claims.length} 条` : `共 ${completedCount} 条`}</span>
         </div>
         {claims.length === 0 ? (
           <StateBlock title="没有可核验的说法" description="这条视频里没有提取出可以对照证据核验的说法。" />
@@ -138,7 +135,7 @@ export default function SummaryCard({ claims, states, actions, actionsLoading, s
 
         {claims.length > 0 && (
           <div className="mt-4 border-t border-[#D8F0EC] pt-3 text-center">
-            <p className="text-[11px] font-semibold tracking-[0.12em] text-[#0B6E63]">求真结论</p>
+            <p className="text-[12px] font-semibold tracking-[0.12em] text-[#0B6E63]">求真结论</p>
             <p className="mt-1 text-[13px] font-bold text-slate-900">
               {completedCount === 0
                 ? `共 ${claims.length} 条说法，还没有核验`

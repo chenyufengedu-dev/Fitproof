@@ -351,7 +351,7 @@ body {
   --fs-body: 15px;      /* 正文（行高 1.75，中文长句最吃行高）*/
   --fs-label: 13px;     /* 小节标题、按钮 */
   --fs-meta: 12px;      /* 机构名、页码、免责声明 */
-  --fs-micro: 11px;     /* 角标、页码指示 */
+  --fs-micro: 12px;     /* 角标、页码指示；11px 年长用户看着吃力 */
 }
 
 .t-display { font-size: var(--fs-display); font-weight: 600; line-height: 1.4; }

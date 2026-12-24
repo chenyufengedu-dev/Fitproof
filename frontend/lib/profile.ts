@@ -1,5 +1,6 @@
 import type { FitProofCatPose } from '@/components/FitProofCat'
 import type { HistoryRecord } from '@/lib/history'
+import { verdictTone } from '../server/share-poster/verdict-tone.js'
 
 const IDENTITY_KEY = 'fitproof.identity.v1'
 
@@ -44,9 +45,7 @@ export function saveIdentity(identity: Identity): Identity {
  * 数字只会往「帮你避开了很多坑」的方向虚高，正是最不该虚的方向。
  */
 export function isDebunked(record: HistoryRecord): boolean {
-  const verdict = record.result?.verdict || ''
-  const risk = record.result?.risk_level || ''
-  return /不建议|不可信|夸大|错误/.test(verdict) || /高/.test(risk)
+  return verdictTone(record.result?.verdict, record.result?.risk_level) === 'bad'
 }
 
 export interface Level {
@@ -93,10 +92,7 @@ export type VerdictBucket = '不实' | '需留意' | '站得住脚'
  */
 export function bucketOf(record: HistoryRecord): VerdictBucket {
   if (isDebunked(record)) return '不实'
-  // 「证据不足」「需加条件」说的是还不能照做，风险再低也不能算站得住脚
-  if (/不足|条件|争议|存疑|无法/.test(record.result?.verdict || '')) return '需留意'
-  if (/中/.test(record.result?.risk_level || '')) return '需留意'
-  return '站得住脚'
+  return verdictTone(record.result?.verdict, record.result?.risk_level) === 'good' ? '站得住脚' : '需留意'
 }
 
 export interface TopicStat {

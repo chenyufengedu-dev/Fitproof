@@ -315,7 +315,7 @@ export default function KnowledgeTab() {
         {/* 页面标题栏 */}
         <header className="px-1">
           <h1 data-knowledge-title className="text-[17px] font-extrabold leading-tight tracking-tight text-[#0B6E63]">知识库</h1>
-          <p className="mt-0.5 text-[11px] leading-tight text-slate-600">核验时对照的文献，都可以去官方页面查看原文</p>
+          <p className="mt-0.5 text-[12px] leading-tight text-slate-600">核验时对照的文献，都可以去官方页面查看原文</p>
         </header>
 
         {/* 说法卡：左列固定给图标，右列所有内容左边界对齐 */}
@@ -331,7 +331,7 @@ export default function KnowledgeTab() {
             <h2 className="text-[15px] font-extrabold leading-snug tracking-tight text-slate-900">
               FitProof 优先对照权威文献
             </h2>
-            <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+            <p className="mt-0.5 text-[12px] leading-snug text-slate-600">
               文献由团队收录，结论由 AI 从原文中提取概括。查不到依据时，会标明是 AI 常识判断。
             </p>
 
@@ -343,7 +343,7 @@ export default function KnowledgeTab() {
                   {row.map((item) => (
                     <span
                       key={item.name}
-                      className="inline-flex min-w-0 items-center gap-1 rounded-full bg-white px-1.5 py-[3px] text-[11px] font-bold leading-none text-[#0B6E63] shadow-[0_1px_2px_rgba(11,110,99,0.08)]"
+                      className="inline-flex min-w-0 items-center gap-1 rounded-full bg-white px-1.5 py-[3px] text-[12px] font-bold leading-none text-[#0B6E63] shadow-[0_1px_2px_rgba(11,110,99,0.08)]"
                     >
                       <BankIcon className="h-[11px] w-[11px] shrink-0 text-[#3FB49C]" />
                       <span className="truncate">{shortOrg(item.name)}</span>
@@ -353,7 +353,7 @@ export default function KnowledgeTab() {
               ))}
             </div>
 
-            <p className="mt-1.5 text-[11px] font-semibold text-slate-600">
+            <p className="mt-1.5 text-[12px] font-semibold text-slate-600">
               共 {library.stats.docs} 份文献 · {library.stats.orgs} 家机构
             </p>
             {contributionStats && (
@@ -378,7 +378,7 @@ export default function KnowledgeTab() {
                 key={item.name}
                 type="button"
                 onClick={() => setTopicFilter(topicFilter === item.name ? '' : item.name)}
-                className={`inline-flex min-w-0 max-w-[11.5rem] items-center gap-1 rounded-full border px-2 py-1.5 text-[11px] font-semibold leading-none transition ${
+                className={`inline-flex min-w-0 max-w-[11.5rem] items-center gap-1 rounded-full border px-2 py-1.5 text-[12px] font-semibold leading-none transition ${
                   topicFilter === item.name
                     ? 'border-[#0B6E63] bg-[#0B6E63] text-white'
                     : 'border-[#CFEAE3] bg-[#F5FCFA] text-[#0B6E63]'
@@ -399,7 +399,7 @@ export default function KnowledgeTab() {
               </button>
             )}
           </div>
-          <p className="mt-1.5 pl-[20px] text-[11px] leading-relaxed text-slate-600">{library.coverage.note}</p>
+          <p className="mt-1.5 pl-[20px] text-[12px] leading-relaxed text-slate-600">{library.coverage.note}</p>
         </section>
 
         {/* 来源机构 */}
@@ -412,7 +412,7 @@ export default function KnowledgeTab() {
             <button
               type="button"
               onClick={() => setShowOrgSheet(true)}
-              className="flex shrink-0 items-center gap-0.5 py-1 text-[11px] font-bold text-[#0B6E63]"
+              className="flex shrink-0 items-center gap-0.5 py-1 text-[12px] font-bold text-[#0B6E63]"
             >
               全部 {library.stats.orgs} 家
               <Icon name="chevron" className="h-3 w-3" />
@@ -429,19 +429,19 @@ export default function KnowledgeTab() {
                   onClick={() => setOrgFilter(active ? '' : item.name)}
                   className="flex w-full items-center gap-2 py-1 text-left"
                 >
-                  <span className={`w-[90px] shrink-0 truncate text-[11px] font-semibold ${active ? 'text-[#0B6E63]' : 'text-slate-600'}`} title={item.name}>
+                  <span className={`w-[90px] shrink-0 truncate text-[12px] font-semibold ${active ? 'text-[#0B6E63]' : 'text-slate-600'}`} title={item.name}>
                     {shortOrg(item.name)}
                   </span>
                   <span className="h-2 flex-1 overflow-hidden rounded-full bg-[#EEF4F3]">
                     <i className={`block h-full rounded-full ${active ? 'bg-[#0B6E63]' : 'bg-[#45C0A8]'}`} style={{ width: `${Math.max(ratio * 100, 4)}%` }} />
                   </span>
-                  <span className="w-7 shrink-0 text-right text-[11px] tabular-nums text-slate-600">{item.count}</span>
+                  <span className="w-7 shrink-0 text-right text-[12px] tabular-nums text-slate-600">{item.count}</span>
                 </button>
               )
             })}
           </div>
           {orgFilter && (
-            <button type="button" onClick={() => setOrgFilter('')} className="mt-2 text-[11px] font-bold text-[#0B6E63]">
+            <button type="button" onClick={() => setOrgFilter('')} className="mt-2 text-[12px] font-bold text-[#0B6E63]">
               清除机构筛选
             </button>
           )}
@@ -454,7 +454,7 @@ export default function KnowledgeTab() {
               <OpenBookIcon className="h-4 w-4 text-[#3FB49C]" />
               文献目录
             </h2>
-            <span className="shrink-0 text-[11px] tabular-nums text-slate-600">{visible.length} 份</span>
+            <span className="shrink-0 text-[12px] tabular-nums text-slate-600">{visible.length} 份</span>
           </div>
 
           <label className="mt-2.5 flex items-center gap-2 rounded-[12px] bg-[#F3F7F6] px-3 py-2.5">
@@ -474,7 +474,7 @@ export default function KnowledgeTab() {
               <button
                 type="button"
                 onClick={() => setTopicFilter('')}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-bold transition ${
                   topicFilter === '' ? 'border-[#0B6E63] bg-[#0B6E63] text-white' : 'border-[#E3EDEA] bg-white text-slate-600'
                 }`}
               >
@@ -485,7 +485,7 @@ export default function KnowledgeTab() {
                   key={topic}
                   type="button"
                   onClick={() => setTopicFilter(topicFilter === topic ? '' : topic)}
-                  className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
+                  className={`shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-bold transition ${
                     topicFilter === topic ? 'border-[#0B6E63] bg-[#0B6E63] text-white' : 'border-[#E3EDEA] bg-white text-slate-600'
                   }`}
                 >
@@ -516,18 +516,18 @@ export default function KnowledgeTab() {
                   <ClosedBookIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#5FC9B6]" />
                   <div className="min-w-0 flex-1">
                     <p className="font-cite line-clamp-2 text-[12px] font-semibold leading-snug text-slate-900">{item.doc}</p>
-                    <p className="font-cite mt-1 line-clamp-2 text-[11px] leading-snug text-slate-600">
+                    <p className="font-cite mt-1 line-clamp-2 text-[12px] leading-snug text-slate-600">
                       {shortOrg(item.org)}{item.year ? ` · ${item.year}` : ''}{item.pages ? ` · 第 ${item.pages} 页` : ''}
                     </p>
                   </div>
                   <span className="flex shrink-0 flex-col items-center rounded-[9px] bg-[#E6F7F4] px-2 py-1 leading-none text-[#0B6E63]">
                     <b className="text-[12px] font-black tabular-nums">{item.entry_count}</b>
-                    <span className="mt-[2px] text-[11px] font-semibold">条依据</span>
+                    <span className="mt-[2px] text-[12px] font-semibold">条依据</span>
                   </span>
                   <Icon name="chevron" className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-600" />
                 </div>
                 {item.previews[0] && (
-                  <p className="mt-1.5 line-clamp-2 rounded-[9px] bg-white px-2.5 py-1.5 text-[11px] leading-relaxed text-slate-600">
+                  <p className="mt-1.5 line-clamp-2 rounded-[9px] bg-white px-2.5 py-1.5 text-[12px] leading-relaxed text-slate-600">
                     “{item.previews[0]}”
                   </p>
                 )}
@@ -537,14 +537,14 @@ export default function KnowledgeTab() {
               <StateBlock className="my-3" title="没有匹配的文献" description="换个关键词，或者清掉筛选看看全部文献。" />
             )}
             {visible.length > 10 && (
-              <p className="mt-2 py-2 text-center text-[11px] text-slate-600">
+              <p className="mt-2 py-2 text-center text-[12px] text-slate-600">
                 共 {visible.length} 份，仅显示前 10 份 · 用搜索或分类缩小范围
               </p>
             )}
           </div>
         </section>
 
-        <p className="mt-3 px-4 text-center text-[11px] leading-relaxed text-slate-600">
+        <p className="mt-3 px-4 text-center text-[12px] leading-relaxed text-slate-600">
           文献版权归原机构所有，本页仅提供索引与官方页面跳转。
         </p>
       </div>
@@ -560,7 +560,7 @@ export default function KnowledgeTab() {
                 <Icon name="close" className="h-4 w-4" />
               </button>
             </div>
-            <p className="shrink-0 px-4 pb-2 text-[11px] text-slate-600">
+            <p className="shrink-0 px-4 pb-2 text-[12px] text-slate-600">
               共 {library.stats.orgs} 家机构 · {library.stats.docs} 份文献，点击可筛选目录
             </p>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
@@ -575,7 +575,7 @@ export default function KnowledgeTab() {
                 >
                   <BankIcon className="h-4 w-4 shrink-0 text-[#3FB49C]" />
                   <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-slate-700">{item.name}</span>
-                  <span className="shrink-0 rounded-md bg-white px-1.5 py-0.5 text-[11px] font-black tabular-nums text-[#0B6E63]">
+                  <span className="shrink-0 rounded-md bg-white px-1.5 py-0.5 text-[12px] font-black tabular-nums text-[#0B6E63]">
                     {item.count}
                   </span>
                 </button>
@@ -605,7 +605,7 @@ export default function KnowledgeTab() {
                 }`}
               >
                 <span className="text-[12px] font-semibold text-slate-700">全部领域</span>
-                <span className="text-[11px] font-black tabular-nums text-[#0B6E63]">{library.docs.length}</span>
+                <span className="text-[12px] font-black tabular-nums text-[#0B6E63]">{library.docs.length}</span>
               </button>
               {library.topics.map((topic) => {
                 const count = library.docs.filter((item) => item.topic === topic).length
@@ -619,7 +619,7 @@ export default function KnowledgeTab() {
                     }`}
                   >
                     <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-slate-700">{topic}</span>
-                    <span className="shrink-0 text-[11px] font-black tabular-nums text-[#0B6E63]">{count}</span>
+                    <span className="shrink-0 text-[12px] font-black tabular-nums text-[#0B6E63]">{count}</span>
                   </button>
                 )
               })}
@@ -671,7 +671,7 @@ export default function KnowledgeTab() {
               return (
                 <section className="mt-3 rounded-[16px] border border-[#EDF3F2] bg-white px-3.5 py-3">
                   <h3 className="text-[12px] font-extrabold tracking-tight text-slate-900">AI 提取的结论</h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                  <p className="mt-1 text-[12px] leading-relaxed text-slate-600">
                     {fullEntries
                       ? `从这份文献提取的全部 ${list.length} 条结论。表述经过概括，请以官方原文为准。`
                       : `共提取 ${detail.entry_count} 条结论，先显示 ${detail.previews.length} 条。表述经过概括，请以官方原文为准。`}
@@ -679,7 +679,7 @@ export default function KnowledgeTab() {
                   <ul className="mt-2.5 space-y-1.5">
                     {visibleList.map((text, index) => (
                       <li key={index} className="flex gap-2 rounded-[10px] bg-[#F7FBFA] px-2.5 py-2">
-                        <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md bg-[#DDF2ED] text-[11px] font-black tabular-nums text-[#0B6E63]">
+                        <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md bg-[#DDF2ED] text-[12px] font-black tabular-nums text-[#0B6E63]">
                           {index + 1}
                         </span>
                         <span className="text-[12px] leading-relaxed text-slate-600">{text}</span>
@@ -719,7 +719,7 @@ export default function KnowledgeTab() {
                 <p className="text-[12px] font-bold text-[#0B6E63]">
                   你有 {detailCitedCount} 条核验引用了这份文献
                 </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#3E8C81]">
+                <p className="mt-1 text-[12px] leading-relaxed text-[#3E8C81]">
                   统计自本机「我的 · 核验历史」，不上传服务器。在「我的」里可以看到是哪几条。
                 </p>
               </section>
@@ -741,7 +741,7 @@ export default function KnowledgeTab() {
               </p>
             )}
 
-            <p className="mt-3 px-4 pb-2 text-center text-[11px] leading-relaxed text-slate-600">
+            <p className="mt-3 px-4 pb-2 text-center text-[12px] leading-relaxed text-slate-600">
               链接指向机构官方页面，部分文献可能需要注册或订阅才能查看全文。
             </p>
           </div>

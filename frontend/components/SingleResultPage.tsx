@@ -40,6 +40,8 @@ interface SingleResultPageProps {
   topic: string
   onBack: () => void
   onVerifyClaim: (claim: Claim, index: number, onStep?: (step: ReasoningStep) => void, onResult?: (result: VerifyResult) => void) => Promise<VerifyResult>
+  /** 样例自带的行动建议；有值时不请求后端 */
+  sampleActions?: SingleActionAdvice[] | null
 }
 
 type CardDescriptor =
@@ -57,7 +59,7 @@ const CARD_LABELS: Record<CardDescriptor['kind'], string> = {
   followup: 'AI 答疑',
 }
 
-export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }: SingleResultPageProps) {
+export default function SingleResultPage({ data, topic, onBack, onVerifyClaim, sampleActions }: SingleResultPageProps) {
   const initialStates = () => data.claims.map<VerifyState>(() => ({ status: 'pending' }))
   const [verifyStates, setVerifyStates] = useState<VerifyState[]>(initialStates)
   const [cardIndex, setCardIndex] = useState(0)
@@ -386,7 +388,10 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
     derivedRefreshNeededRef.current = false
     const waitForPrevious = existing ? existing.catch(() => singleActionsRef.current) : Promise.resolve(singleActionsRef.current)
     const task = waitForPrevious.then(async () => {
-      const result = await buildSingleActions({ reference: data.reference, topic: topic || data.topic, claims: verifiedClaims })
+      const verified = new Set(verifiedClaims.map((item) => item.claim_index))
+      const result = sampleActions
+        ? { actions: sampleActions.filter((action) => action.claim_indices.every((index) => verified.has(index))) }
+        : await buildSingleActions({ reference: data.reference, topic: topic || data.topic, claims: verifiedClaims })
       const nextActions = Array.isArray(result.actions) ? result.actions : []
       if (actionsRefreshPromiseRef.current === task) {
         singleActionsRef.current = nextActions
@@ -642,13 +647,13 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-bold leading-5 text-slate-900">{evidence.source_doc}</span>
-                      <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px] leading-4 text-slate-600">
+                      <span className="mt-1 flex flex-wrap items-center gap-1 text-[12px] leading-4 text-slate-600">
                         <span className="rounded-md bg-slate-50 px-1.5 py-0.5">{evidence.org || '来源机构未标注'}</span>
                         <span className="rounded-md bg-slate-50 px-1.5 py-0.5">{evidence.year || '年份未标注'}</span>
                         <span className="rounded-md bg-slate-50 px-1.5 py-0.5">{evidence.page ? `P.${evidence.page}` : '页码未标注'}</span>
                         <span className="rounded-md bg-[#EAF9F6] px-1.5 py-0.5 font-semibold text-[#0B6E63]">{documentType}</span>
                       </span>
-                      <span className="mt-1.5 block truncate rounded-md bg-[#F5F7F9] px-2 py-1 text-[11px] leading-4 text-slate-600">证据摘要：{evidence.claim}</span>
+                      <span className="mt-1.5 block truncate rounded-md bg-[#F5F7F9] px-2 py-1 text-[12px] leading-4 text-slate-600">证据摘要：{evidence.claim}</span>
                     </span>
                     <svg className="h-5 w-5 shrink-0 text-[#7183A4]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m9 5 7 7-7 7" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   </a>
@@ -682,7 +687,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
           <div className="mx-auto flex h-full w-full max-w-2xl flex-col">
             {/* 顶栏与提示固定不动，只有下方的卡片会被拖拽/倾斜/滑出 */}
             <VerifyTopBar topic={`说法 ${diagnosticIndex + 1} 诊断报告`} page={0} total={0} hideProgress onBack={() => closeDiagnostic(1)} />
-            <p className="shrink-0 px-5 pb-1 text-center text-[11px] text-[#8AA0A0]">左右滑动 或 点左上角「返回」可退出报告</p>
+            <p className="shrink-0 px-5 pb-1 text-center text-[12px] text-[#8AA0A0]">左右滑动 或 点左上角「返回」可退出报告</p>
             <div
               ref={diagOverlayRef}
               data-exit-direction={diagnosticExitDirection || undefined}

@@ -4,6 +4,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Claim, EvidenceEntry, Keyframe, VerifyResult } from '@/types'
 import type { ReasoningStep } from '@/components/verify/ReasoningTrace'
+import { verdictTone } from '@/server/share-poster/verdict-tone'
 
 export const SINGLE_API_BASE = process.env.NEXT_PUBLIC_API_URL || ''
 // 抖音封面/头像走后端图片代理，绕过 CDN 防盗链稳定显示；base64/本地图与无后端时原样返回。
@@ -126,24 +127,21 @@ export function claimGroupsLabel(claim: Claim) {
   return '有条件/争议'
 }
 
-/** 章面颜色只由 risk_level 决定。提示词里 risk_level 就是「低/中/高」三选一，
- *  这是受约束字段的 1:1 视觉映射，不是在前端重新推导判定。取值意外时退回中性灰。 */
-export function stampTone(riskLevel: string) {
-  const risk = riskLevel || ''
-  if (risk.includes('高')) return '#C0392B'
-  if (risk.includes('中')) return '#C2740B'
-  if (risk.includes('低')) return '#0B8F82'
-  return '#64748B'
+const STAMP_COLORS = { good: '#0B8F82', caution: '#C2740B', bad: '#C0392B', unknown: '#64748B' } as const
+
+/** 章面颜色看结论和风险等级，规则和分享图共用 verdictTone。 */
+export function stampTone(verdict: string, riskLevel: string) {
+  return STAMP_COLORS[verdictTone(verdict, riskLevel)]
 }
 
 export const STAR_PATH = 'M0,-1L0.225,-0.309L0.951,-0.309L0.363,0.118L0.588,0.809L0,0.382L-0.588,0.809L-0.363,0.118L-0.951,-0.309L-0.225,-0.309Z'
 
-/** 核验结果印章。章面文字使用诊断卡的展示结论，颜色仍只跟随后端风险等级。 */
+/** 核验结果印章。章面文字使用诊断卡的展示结论，颜色跟随后端的结论和风险等级。 */
 export function VerdictStamp({ verdict, riskLevel }: { verdict: string; riskLevel: string }) {
   const uid = useId().replace(/:/g, '')
   const text = (verdict || '').trim()
   if (!text) return null
-  const color = stampTone(riskLevel)
+  const color = stampTone(verdict, riskLevel)
   const len = Array.from(text).length
   // 判定字数不定，字号随长度自适应，防止撑破中间的横幅
   const fontSize = len <= 2 ? 21 : len === 3 ? 17 : len === 4 ? 14 : len === 5 ? 11.5 : len === 6 ? 9.5 : 8
@@ -282,44 +280,21 @@ export function videoTimeUrl(url: string, time?: string) {
   return `${url}${url.includes('#') ? '&' : '#'}t=${seconds}`
 }
 
-export function summaryVerdictTone(result: VerifyResult, signal: Claim['signal']) {
-  const rejected = /不建议|不可信|夸大|误导/.test(result.verdict) || /高|误导/.test(result.risk_level)
-  const needsDiscount = !rejected && (/中/.test(result.risk_level) || /证据不足|需加条件/.test(result.verdict) || signal === '疑似夸大')
-  const conditional = !rejected && !needsDiscount && (/条件|争议/.test(result.verdict) || /有条件|有争议/.test(signal))
+const SUMMARY_TONES = {
+  good: { label: '可以参考', labelClass: 'bg-[#EAF9F6] text-[#0B6E63]', stampClass: 'border-[#1AA28F] text-[#0B6E63]' },
+  caution: { label: '需要打折听', labelClass: 'bg-[#F1F4FA] text-[#5B6C8F]', stampClass: 'border-[#C56B12] text-[#A95D0D]' },
+  bad: { label: '别照着做', labelClass: 'bg-[#FDEEEC] text-[#A93226]', stampClass: 'border-[#C0392B] text-[#A93226]' },
+} as const
 
-  if (rejected) {
-    return {
-      kind: 'rejected',
-      label: '需要打折听',
-      labelClass: 'bg-[#F1F4FA] text-[#7182A5]',
-      stamp: `不建议采纳 · 误导风险${result.risk_level}`,
-      stampClass: 'border-[#C56B12] text-[#A95D0D]',
-    }
-  }
-  if (needsDiscount) {
-    return {
-      kind: 'needs-discount',
-      label: '需要打折听',
-      labelClass: 'bg-[#F1F4FA] text-[#7182A5]',
-      stamp: `需要加条件 · 风险${result.risk_level || '中'}`,
-      stampClass: 'border-[#C56B12] text-[#A95D0D]',
-    }
-  }
-  if (conditional) {
-    return {
-      kind: 'conditional',
-      label: '以情况而定',
-      labelClass: 'bg-[#EAF9F6] text-[#0B6E63]',
-      stamp: '以情况而定',
-      stampClass: 'border-[#527DBB] text-[#466FAA]',
-    }
-  }
+/** 总结卡只复述核验结论，不看拆条时的初步归类（signal），否则会和诊断报告说法不一。 */
+export function summaryVerdictTone(result: VerifyResult) {
+  const tone = verdictTone(result.verdict, result.risk_level)
+  const kind = tone === 'unknown' ? 'caution' : tone
   return {
-    kind: 'accepted',
-    label: '基本可信',
-    labelClass: 'bg-[#EAF9F6] text-[#0B6E63]',
-    stamp: '建议采纳',
-    stampClass: 'border-[#1AA28F] text-[#0B6E63]',
+    kind,
+    ...SUMMARY_TONES[kind],
+    ...(/证据不足/.test(result.verdict) ? { label: '还没有定论' } : {}),
+    stamp: result.risk_level ? `${result.verdict} · 风险${result.risk_level}` : result.verdict,
   }
 }
 
@@ -342,13 +317,13 @@ export function ActionPrinciples() {
   const items = [
     { label: '按人群区分', icon: <><circle cx="7" cy="7" r="2.2" /><circle cx="15.5" cy="7.5" r="1.8" /><path d="M2.8 17c.5-3.3 2.4-5.1 5.2-5.1s4.7 1.8 5.2 5.1M13 13c2.5-.4 4.3.8 5 3.5" strokeLinecap="round" /></> },
     { label: '按目标匹配', icon: <><circle cx="11" cy="11" r="7.2" /><circle cx="11" cy="11" r="3.6" /><path d="m11 11 6-6m0 0v3.5M17 5h-3.5" strokeLinecap="round" strokeLinejoin="round" /></> },
-    { label: '关注身体反应', icon: <><path d="M4 11h3l1.8-4 3.3 8 2.1-4H20" strokeLinecap="round" strokeLinejoin="round" /><path d="M11.8 20C6.4 16.8 3.5 13.9 3.5 9.7A4.2 4.2 0 0 1 11 7.1a4.2 4.2 0 0 1 7.5 2.6c0 4.2-2.9 7.1-8.3 10.3" strokeLinecap="round" strokeLinejoin="round" /></> },
+    { label: '看身体反应', icon: <><path d="M4 11h3l1.8-4 3.3 8 2.1-4H20" strokeLinecap="round" strokeLinejoin="round" /><path d="M11.8 20C6.4 16.8 3.5 13.9 3.5 9.7A4.2 4.2 0 0 1 11 7.1a4.2 4.2 0 0 1 7.5 2.6c0 4.2-2.9 7.1-8.3 10.3" strokeLinecap="round" strokeLinejoin="round" /></> },
   ]
   return (
     <div data-action-principles className="mt-2 grid grid-cols-3 divide-x divide-[#D6ECE8] overflow-hidden rounded-[9px] border border-[#CDEAE5] bg-white">
       {items.map((item) => (
-        <div key={item.label} className="flex min-w-0 items-center justify-center gap-1 px-1.5 py-1.5 text-[#0B6E63]">
-          <svg className="h-4 w-4 shrink-0" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">{item.icon}</svg>
+        <div key={item.label} className="flex min-w-0 items-center justify-center gap-1 px-1 py-1.5 text-[#0B6E63]">
+          <svg className="h-4 w-4 shrink-0 max-[359px]:hidden" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">{item.icon}</svg>
           <span className="t-micro truncate font-bold">{item.label}</span>
         </div>
       ))}

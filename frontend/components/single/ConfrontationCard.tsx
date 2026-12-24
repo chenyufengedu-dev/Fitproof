@@ -42,7 +42,7 @@ export default function ConfrontationCard({ claim, state, keyframes, onRetry, on
       <section className="-mt-3 rounded-[16px] bg-white px-1 pt-1">
         <div className="flex items-center gap-3">
           <h1 className="text-[17px] font-black tracking-[-0.035em] text-[#17243B]">视频说法 {claimIndex + 1}</h1>
-          <span className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${signalClass(claim.signal)}`}>{claimGroupsLabel(claim)}</span>
+          <span className={`rounded-md border px-2 py-0.5 text-[12px] font-bold ${signalClass(claim.signal)}`}>{claimGroupsLabel(claim)}</span>
         </div>
         {claim.video_refs?.[0]?.time ? <a href={videoTimeUrl(videoUrl, claim.video_refs[0].time)} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#4C7890]" aria-label={`在原视频打开 ${claim.video_refs[0].time} 片段`}><svg className="h-4 w-4 text-[#07766B]" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7.2" /><path d="m8.4 6.9 5 3.1-5 3.1V6.9Z" fill="currentColor" stroke="none" /></svg>视频片段&nbsp;{claim.video_refs[0].time}</a> : null}
         <div className="relative mt-1.5 rounded-[12px] border border-[#DCE5E5] bg-[#FCFEFE] px-4 py-3">
@@ -52,7 +52,7 @@ export default function ConfrontationCard({ claim, state, keyframes, onRetry, on
       </section>
 
       {state.status === 'error' ? <section className="mt-5 rounded-[10px] border border-slate-200 bg-white px-4 py-3"><p className="t-label text-slate-700">核验失败</p>{state.error ? <p className="t-meta mt-1 text-slate-600">{state.error}</p> : null}<button type="button" onClick={onRetry} className="t-label mt-3 rounded-[6px] border border-slate-300 px-3 py-2 text-slate-700">重新核验这一条</button></section> : null}
-      {state.status !== 'error' ? <ReasoningTrace summary={showConclusion ? traceSummary : state.streamSteps?.length ? '正在核验 · 实时工作过程' : state.status === 'pending' ? '等待开始' : '准备核验…'} steps={traceSteps} completed={showConclusion} forceExpanded={!showConclusion} footer={showConclusion && downgraded ? <p className="mt-2 whitespace-nowrap border-t border-dashed border-[#E8C894] pt-2 text-[11px] leading-tight text-[#B56A12]">未命中权威数据库：以下为 AI 辅助归纳，非权威依据。</p> : null} /> : null}
+      {state.status !== 'error' ? <ReasoningTrace summary={showConclusion ? traceSummary : state.streamSteps?.length ? '正在核验 · 实时工作过程' : state.status === 'pending' ? '等待开始' : '准备核验…'} steps={traceSteps} completed={showConclusion} forceExpanded={!showConclusion} footer={showConclusion && downgraded ? <p className="mt-2 whitespace-nowrap border-t border-dashed border-[#E8C894] pt-2 text-[12px] leading-tight text-[#B56A12]">未命中权威数据库：以下为 AI 辅助归纳，非权威依据。</p> : null} /> : null}
       {showConclusion && result ? <AuthorityDiagnosisCard result={result} citations={citations} origin={result.claim_origin || undefined} onOpenEvidence={onEvidence} animate={animate} /> : null}
     </div>
   )

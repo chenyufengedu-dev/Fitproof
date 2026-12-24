@@ -2,7 +2,7 @@ import type { SingleActionAdvice, SingleAnalyzeResult, VerifyResult, VideoRef } 
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || ''
 
-async function postJson<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+async function postJson<T>(path: string, body: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<T> {
   const controller = timeoutMs ? new AbortController() : undefined
   const timer = timeoutMs && controller ? setTimeout(() => controller.abort(), timeoutMs) : undefined
   let res: Response
@@ -11,7 +11,7 @@ async function postJson<T>(path: string, body: unknown, timeoutMs?: number): Pro
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: controller?.signal,
+      signal: signal ?? controller?.signal,
     })
   } catch {
     if (controller?.signal.aborted) throw new Error('生成超时，请重试')
@@ -26,17 +26,17 @@ async function postJson<T>(path: string, body: unknown, timeoutMs?: number): Pro
   return res.json() as Promise<T>
 }
 
-export function analyzeSingle(link: string, topic: string): Promise<SingleAnalyzeResult> {
-  return postJson<SingleAnalyzeResult>('/api/analyze_single', { link, topic })
+export function analyzeSingle(link: string, topic: string, signal?: AbortSignal): Promise<SingleAnalyzeResult> {
+  return postJson<SingleAnalyzeResult>('/api/analyze_single', { link, topic }, undefined, signal)
 }
 
-export async function analyzeSingleUpload(file: File, topic: string): Promise<SingleAnalyzeResult> {
+export async function analyzeSingleUpload(file: File, topic: string, signal?: AbortSignal): Promise<SingleAnalyzeResult> {
   const form = new FormData()
   form.append('topic', topic)
   form.append('file', file)
   let res: Response
   try {
-    res = await fetch(`${API_BASE_URL}/api/analyze_single_upload`, { method: 'POST', body: form })
+    res = await fetch(`${API_BASE_URL}/api/analyze_single_upload`, { method: 'POST', body: form, signal })
   } catch {
     throw new Error('连不上分析服务，暂时无法分析本地视频，请检查网络后重试')
   }

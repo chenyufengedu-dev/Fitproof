@@ -8,6 +8,22 @@ const { resolveActionIcon } = require('./action-icon-resolver')
 const ROOT = __dirname
 const TEMPLATE = path.join(ROOT, 'fitproof_share_poster_v9_4_compact.html')
 const EMPTY_COVER = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"%3E%3Crect width="16" height="9" fill="%23e8f1ef"/%3E%3C/svg%3E'
+const SAMPLE_COVER = /^\/sample-assets\/[\w-]+\.(svg|png|jpe?g|webp)$/
+// 与 backend/main.py 的 _IMG_PROXY_HOST_SUFFIXES 对应：抖音封面实际用到的图床
+const COVER_HOST = /(^|\.)(douyinpic\.com|douyinstatic\.com|douyincdn\.com|byteimg\.com|ibyteimg\.com|pstatp\.com)$/
+
+/** 出图接口谁都能调，封面只收图片数据、抖音图床和自带样例图，否则能指使服务器去访问任意地址。 */
+function safeCover(value) {
+  const cover = String(value || '')
+  if (/^data:image\/(png|jpe?g|webp);base64,/i.test(cover)) return cover
+  if (SAMPLE_COVER.test(cover)) return pathToFileURL(path.join(ROOT, '..', '..', 'public', cover)).href
+  try {
+    const url = new URL(cover)
+    if (/^https?:$/.test(url.protocol) && COVER_HOST.test(url.hostname)) return cover
+  } catch {}
+  return EMPTY_COVER
+}
+
 const escapeHtml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 
 function validate(data) {
@@ -34,8 +50,10 @@ function renderMobileV94CompactTemplate(input) {
   html = block(html, 'actions', actions.map((action, index) => ({ action_number: index + 1, action_icon_src: escapeHtml(resolveActionIcon(action)), action_title: escapeHtml(action.title), action_desc: escapeHtml(action.desc) })))
   html = html.replace('{{actions_empty}}', actions.length ? '' : '<p class="action-empty">当前未形成可执行建议</p>')
   html = html.replace('{{qr_cells}}', '<span></span>'.repeat(64))
+  // 没有时长就不画角标，免得封面上多一个「—」黑块
+  if (!/\d/.test(input.video.duration || '')) html = html.replace('<span>{{video_duration}}</span>', '')
   const referencesText = input.references.map((reference) => String(reference || '').trim()).filter(Boolean).slice(0, 2).join(' · ')
-  const fields = { video_title: input.video.title, video_cover_url: input.video.cover || EMPTY_COVER, video_duration: input.video.duration || '—', author: input.video.author || '未提供', video_intro: input.video.intro || '', core_conclusion: input.coreConclusion.text, claims_count: claims.length, action_count: actions.length, action_note: input.actionNote || (actions.length ? '根据当前证据，优先采用更稳妥、可执行的做法。' : '当前核验材料不足以形成具体建议。'), references_text: referencesText || '完整依据请查看报告' }
+  const fields = { video_title: input.video.title, video_cover_url: safeCover(input.video.cover), video_duration: input.video.duration || '—', author: input.video.author || '未提供', video_intro: input.video.intro || '', core_conclusion: input.coreConclusion.text, claims_count: claims.length, action_count: actions.length, action_note: input.actionNote || (actions.length ? '根据当前证据，优先采用更稳妥、可执行的做法。' : '当前核验材料不足以形成具体建议。'), references_text: referencesText || '完整依据请查看报告' }
   return html.replace(/\{\{([\w_]+)\}\}/g, (_, key) => escapeHtml(fields[key] ?? ''))
 }
-module.exports = { renderMobileV94CompactTemplate }
+module.exports = { renderMobileV94CompactTemplate, safeCover }

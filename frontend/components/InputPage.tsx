@@ -150,7 +150,7 @@ export default function InputPage({
           <p className="fitproof-input-description mt-3 text-[15px] leading-relaxed text-slate-600">
             粘贴健康短视频链接，提取可核验说法，并对照权威健康指南给出更稳妥的判断。
           </p>
-          <div className="fitproof-input-features mt-5 flex flex-nowrap items-center justify-between gap-1.5 whitespace-nowrap text-[11px] font-medium min-[420px]:text-xs">
+          <div className="fitproof-input-features mt-5 flex flex-nowrap items-center justify-between gap-1.5 whitespace-nowrap text-[12px] font-medium min-[420px]:text-xs">
             <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E5C455]/55 bg-[#FFFDF5] px-1 py-1 font-semibold text-[#8A610A] shadow-[0_1px_3px_rgba(180,139,14,0.05)]">
               <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M12 1.75c.5 6.7 3.55 9.75 10.25 10.25C15.55 12.5 12.5 15.55 12 22.25 11.5 15.55 8.45 12.5 1.75 12 8.45 11.5 11.5 8.45 12 1.75Z" />
@@ -240,7 +240,7 @@ export default function InputPage({
                     用样例数据
                   </button>
                 </div>
-                <p className="flex items-center justify-center gap-1 whitespace-nowrap text-[11px] leading-none tracking-tight text-slate-600">
+                <p className="flex items-center justify-center gap-1 whitespace-nowrap text-[12px] leading-none tracking-tight text-slate-600">
                   <svg className="h-3 w-3 shrink-0 text-[#20CDB6]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M12 3 5 6v5c0 4.7 2.8 8.3 7 10 4.2-1.7 7-5.3 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" />
                   </svg>

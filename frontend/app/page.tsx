@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, type ReactNode } from 'react'
-import type { Claim, PageState, SingleAnalyzeRejectedResponse, SingleAnalyzeResponse, SingleSampleData, VerifyResult } from '@/types'
+import type { Claim, PageState, SingleActionAdvice, SingleAnalyzeRejectedResponse, SingleAnalyzeResponse, SingleSampleData, VerifyResult } from '@/types'
 import InputPage from '@/components/InputPage'
 import ContentRejectionModal from '@/components/ContentRejectionModal'
 import LoadingPage from '@/components/LoadingPage'
@@ -25,30 +25,37 @@ export default function Home() {
   const [rejection, setRejection] = useState<SingleAnalyzeRejectedResponse | null>(null)
   const [singleData, setSingleData] = useState<SingleAnalyzeResponse | null>(null)
   const [sampleVerifyResults, setSampleVerifyResults] = useState<VerifyResult[] | null>(null)
+  const [sampleActions, setSampleActions] = useState<SingleActionAdvice[] | null>(null)
   const [activeTab, setActiveTab] = useState<TabId>('verify')
   // 加载进度起点：由永不卸载的 Home 持有，切 Tab 再回来进度条能续算而非归零
   const [loadingStartedAt, setLoadingStartedAt] = useState<number>(0)
   const [lastLink, setLastLink] = useState('')
   // 每次分析一个编号；取消或重新开始后，旧请求的结果晚到也不会顶掉当前页面
   const analysisRunRef = useRef(0)
+  // 取消时真正断开请求，后端才知道停下，不再继续花钱
+  const analysisAbortRef = useRef<AbortController | null>(null)
 
   function cancelAnalysis() {
     analysisRunRef.current += 1
+    analysisAbortRef.current?.abort()
     setPageState('input')
   }
 
   async function handleAnalyzeSingle(link: string, topicName: string) {
     const run = ++analysisRunRef.current
+    analysisAbortRef.current?.abort()
+    const { signal } = (analysisAbortRef.current = new AbortController())
     setLastLink(link)
     setInputError('')
     setRejection(null)
     setTopic(topicName)
     setSingleData(null)
     setSampleVerifyResults(null)
+    setSampleActions(null)
     setLoadingStartedAt(Date.now())
     setPageState('loading')
     try {
-      const data = await analyzeSingle(link, topicName)
+      const data = await analyzeSingle(link, topicName, signal)
       if (run !== analysisRunRef.current) return
       if (data.status === 'rejected') {
         setRejection(data)
@@ -70,15 +77,18 @@ export default function Home() {
 
   async function handleAnalyzeUpload(file: File, topicName: string) {
     const run = ++analysisRunRef.current
+    analysisAbortRef.current?.abort()
+    const { signal } = (analysisAbortRef.current = new AbortController())
     setInputError('')
     setRejection(null)
     setTopic(topicName)
     setSingleData(null)
     setSampleVerifyResults(null)
+    setSampleActions(null)
     setLoadingStartedAt(Date.now())
     setPageState('loading')
     try {
-      const data = await analyzeSingleUpload(file, topicName)
+      const data = await analyzeSingleUpload(file, topicName, signal)
       if (run !== analysisRunRef.current) return
       if (data.status === 'rejected') {
         setRejection(data)
@@ -112,6 +122,7 @@ export default function Home() {
       sample.sample_verify_results ||
         (sample.sample_verify_result ? [sample.sample_verify_result] : []),
     )
+    setSampleActions(sample.sample_actions)
     setPageState('singleClaims')
   }
 
@@ -145,7 +156,7 @@ export default function Home() {
   function renderVerifyContent(): ReactNode {
     if (pageState === 'loading') return <LoadingPage topic={topic} mode="single" startedAt={loadingStartedAt} onCancel={cancelAnalysis} />
     if (pageState === 'singleClaims' && singleData) {
-      return <SingleResultPage data={singleData} topic={topic} onBack={() => setPageState('input')} onVerifyClaim={handleVerifySingleClaim} />
+      return <SingleResultPage data={singleData} topic={topic} onBack={() => setPageState('input')} onVerifyClaim={handleVerifySingleClaim} sampleActions={sampleActions} />
     }
     return <InputPage apiBaseUrl={API_BASE_URL} onAnalyzeSingle={handleAnalyzeSingle} onAnalyzeUpload={handleAnalyzeUpload} onSingleSampleLoaded={handleSingleSampleLoaded} initialError={inputError} initialLink={lastLink} />
   }

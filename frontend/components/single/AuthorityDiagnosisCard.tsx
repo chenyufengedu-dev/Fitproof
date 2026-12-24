@@ -93,7 +93,7 @@ export default function AuthorityDiagnosisCard({ result, citations, origin, onOp
   const revealedVerdict = verdictCharacters.slice(0, Math.min(revealedCount, verdictCharacters.length)).join('')
   const revealedCorrection = correctionCharacters.slice(0, Math.max(0, revealedCount - verdictCharacters.length)).join('')
   const verdictComplete = revealedCount >= verdictCharacters.length
-  const riskColor = stampTone(result.risk_level)
+  const riskColor = stampTone(result.verdict, result.risk_level)
   return <section ref={cardRef} data-clinical-report className="relative z-[1] overflow-hidden rounded-[8px] border border-[#D7DEDF] bg-[#FFFEFC] shadow-[0_4px_14px_rgba(38,50,63,0.06)]">
     <div data-report-conclusion className="relative px-4 pb-3.5 pt-4" style={{ borderTop: `3px solid ${riskColor}` }}>
       <div className="flex items-start justify-between gap-4">

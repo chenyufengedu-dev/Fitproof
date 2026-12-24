@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Claim, SingleAnalyzeResponse } from '@/types'
 import ChatMarkdown from '@/components/ChatMarkdown'
 import { followupSingle, followupSingleStream } from '@/lib/api'
-import { type FollowupMessage, type VerifyState } from '@/components/single/shared'
+import { SINGLE_API_BASE, type FollowupMessage, type VerifyState } from '@/components/single/shared'
 
 /**
  * 对话放在结果页外壳里，不放在卡片里：翻走卡片会卸载 FollowupCard，
@@ -71,13 +71,15 @@ export function useFollowup({ data, topic, claims, states }: { data: SingleAnaly
         })
       } catch {
         if (currentAnswer) throw new Error('stream-interrupted')
+        if (!SINGLE_API_BASE) throw new Error('样例可以离线看，提问需要先连接分析服务。')
         const response = await followupSingle(payload)
         currentAnswer = response.answer
         updateAnswer(currentAnswer)
       }
-    } catch {
+    } catch (error) {
       if (aliveRef.current) {
-        updateAnswer(currentAnswer ? `${currentAnswer}\n\n回答意外中断，请重试。` : '追问失败，请重试')
+        const reason = error instanceof Error && error.message ? error.message : '追问失败，请重试'
+        updateAnswer(currentAnswer ? `${currentAnswer}\n\n回答意外中断，请重试。` : reason)
       }
     } finally {
       if (aliveRef.current) setLoading(false)
@@ -113,10 +115,10 @@ export default function FollowupCard({ followup, hasVerified }: { followup: Retu
           </div>
           <div role="img" aria-label="FitProof 小猫正在思考" className="fitproof-answer-cat pointer-events-none mt-1 shrink-0 self-center" />
         </div>
-        <div className="mt-2 flex w-full flex-nowrap justify-between gap-1 text-[11px] font-medium text-[#0B6E63]">
-          <span className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full border border-[#BFECE5] bg-white/80 px-1 py-1 whitespace-nowrap"><svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1"><path d="m12 3 7 3v5c0 4.2-2.8 8-7 10-4.2-2-7-5.8-7-10V6l7-3Z" strokeLinejoin="round" /><path d="m8.5 12 2.2 2.2 4.8-4.8" strokeLinecap="round" strokeLinejoin="round" /></svg>已核验结论</span>
-          <span className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full border border-[#BFECE5] bg-white/80 px-1 py-1 whitespace-nowrap"><svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><ellipse cx="12" cy="5.5" rx="6.5" ry="2.5" /><path d="M5.5 5.5v6c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-6M5.5 11.5v6C5.5 18.9 8.4 20 12 20s6.5-1.1 6.5-2.5v-6" /></svg>适用条件</span>
-          <span className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full border border-[#BFECE5] bg-white/80 px-1 py-1 whitespace-nowrap"><svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><path d="M4 5.5c2.5-1.2 5.1-.9 8 1v12c-2.9-1.9-5.5-2.2-8-1V5.5ZM20 5.5c-2.5-1.2-5.1-.9-8 1v12c2.9-1.9 5.5-2.2 8-1V5.5Z" strokeLinejoin="round" /></svg>名词解释</span>
+        <div className="mt-2 flex w-full flex-nowrap justify-between gap-1 text-[12px] font-medium text-[#0B6E63]">
+          <span className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full border border-[#BFECE5] bg-white/80 px-1 py-1 whitespace-nowrap"><svg className="h-3.5 w-3.5 shrink-0 max-[359px]:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1"><path d="m12 3 7 3v5c0 4.2-2.8 8-7 10-4.2-2-7-5.8-7-10V6l7-3Z" strokeLinejoin="round" /><path d="m8.5 12 2.2 2.2 4.8-4.8" strokeLinecap="round" strokeLinejoin="round" /></svg>已核验结论</span>
+          <span className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full border border-[#BFECE5] bg-white/80 px-1 py-1 whitespace-nowrap"><svg className="h-3.5 w-3.5 shrink-0 max-[359px]:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><ellipse cx="12" cy="5.5" rx="6.5" ry="2.5" /><path d="M5.5 5.5v6c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-6M5.5 11.5v6C5.5 18.9 8.4 20 12 20s6.5-1.1 6.5-2.5v-6" /></svg>适用条件</span>
+          <span className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full border border-[#BFECE5] bg-white/80 px-1 py-1 whitespace-nowrap"><svg className="h-3.5 w-3.5 shrink-0 max-[359px]:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><path d="M4 5.5c2.5-1.2 5.1-.9 8 1v12c-2.9-1.9-5.5-2.2-8-1V5.5ZM20 5.5c-2.5-1.2-5.1-.9-8 1v12c2.9-1.9 5.5-2.2 8-1V5.5Z" strokeLinejoin="round" /></svg>名词解释</span>
         </div>
       </section>
 

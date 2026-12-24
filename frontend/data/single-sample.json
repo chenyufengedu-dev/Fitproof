@@ -368,5 +368,127 @@
         }
       ]
     }
+  ],
+  "sample_actions": [
+    {
+      "level": "normal",
+      "condition": "想每天吃一个鸡蛋的孕妇",
+      "steps": [
+        {
+          "title": "连蛋黄一起吃",
+          "note": "一般不必丢弃",
+          "icon": "food"
+        },
+        {
+          "title": "搭配其他食物",
+          "note": "鱼禽肉奶豆换着吃",
+          "icon": "food"
+        }
+      ],
+      "caution": "鸡蛋只是优质蛋白来源之一，不要只靠鸡蛋。",
+      "claim_indices": [
+        0
+      ],
+      "evidence_ids": [
+        "E-中国居民膳食指南-202-128",
+        "E-中国居民膳食指南-202-344"
+      ]
+    },
+    {
+      "level": "caution",
+      "condition": "血脂异常、有慢性病或家族史的孕妇",
+      "steps": [
+        {
+          "title": "留意胆固醇总量",
+          "note": "看整体饮食",
+          "icon": "check"
+        },
+        {
+          "title": "先问专业人员",
+          "note": "确认适合的吃法",
+          "icon": "doctor"
+        }
+      ],
+      "caution": "一般人群每天一个鸡蛋不会增加心血管疾病风险，不必因此完全不吃蛋黄。",
+      "claim_indices": [
+        1
+      ],
+      "evidence_ids": [
+        "E-中国居民膳食指南-202-127",
+        "E-中国居民膳食指南-202-170"
+      ]
+    },
+    {
+      "level": "normal",
+      "condition": "孕中晚期安排三餐时",
+      "steps": [
+        {
+          "title": "孕中期吃够量",
+          "note": "每日150~200克",
+          "icon": "measure"
+        },
+        {
+          "title": "孕晚期再加一点",
+          "note": "每日175~225克",
+          "icon": "measure"
+        },
+        {
+          "title": "适当增加奶类",
+          "note": "和鱼禽蛋肉搭配",
+          "icon": "food"
+        }
+      ],
+      "caution": "以上是鱼、禽、蛋、肉合计的量，应结合整体膳食安排。",
+      "claim_indices": [
+        2
+      ],
+      "evidence_ids": [
+        "E-中国居民膳食指南-202-344"
+      ]
+    },
+    {
+      "level": "caution",
+      "condition": "只靠鸡蛋补蛋白质的孕妇",
+      "steps": [
+        {
+          "title": "别只吃鸡蛋",
+          "note": "不能替代其他来源",
+          "icon": "stop"
+        },
+        {
+          "title": "换着吃",
+          "note": "奶、鱼、禽、瘦肉",
+          "icon": "food"
+        }
+      ],
+      "caution": "",
+      "claim_indices": [
+        3
+      ],
+      "evidence_ids": [
+        "E-中国居民膳食指南-202-344"
+      ]
+    },
+    {
+      "level": "caution",
+      "condition": "担心吃蛋黄会让宝宝得黄疸时",
+      "steps": [
+        {
+          "title": "不必自行忌口",
+          "note": "目前没有查到依据",
+          "icon": "check"
+        },
+        {
+          "title": "问产科或儿科",
+          "note": "说清具体担心",
+          "icon": "doctor"
+        }
+      ],
+      "caution": "这一条没有查到权威依据，属于常识判断。",
+      "claim_indices": [
+        4
+      ],
+      "evidence_ids": []
+    }
   ]
 }

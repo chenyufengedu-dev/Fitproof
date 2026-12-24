@@ -16,7 +16,7 @@ test('action intro exposes the three generation principles', () => {
   assert.match(source, /data-action-principles[^>]*className="[^"]*divide-x[^"]*overflow-hidden/s)
   assert.match(source, /按人群区分/)
   assert.match(source, /按目标匹配/)
-  assert.match(source, /关注身体反应/)
+  assert.match(source, /看身体反应/)
 })
 
 test('caution and evidence rows reuse the same circular marker', () => {

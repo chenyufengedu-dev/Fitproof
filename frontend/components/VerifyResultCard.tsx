@@ -23,7 +23,7 @@ function levelClass(level: string) {
 function MetricPill({ label, value }: { label: string; value: string }) {
   return (
     <div className={`rounded-2xl border px-3 py-2 ${levelClass(value)}`}>
-      <p className="text-[11px] opacity-75">{label}</p>
+      <p className="text-[12px] opacity-75">{label}</p>
       <p className="mt-1 text-[13px] font-semibold leading-none">{value || '待定'}</p>
     </div>
   )
@@ -40,7 +40,7 @@ export default function VerifyResultCard({ result, claimTitle }: VerifyResultCar
       <div className="space-y-4">
         {claimTitle && <h2 className="text-xl font-semibold leading-relaxed text-slate-950">{claimTitle}</h2>}
         <div className="rounded-3xl border border-[#20CDB6]/20 bg-[#f3fbf9] p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#0B6E63]">FitProof 判定</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#0B6E63]">FitProof 判定</p>
           <p className="mt-2 text-xl font-bold leading-snug text-slate-950">{result.verdict}</p>
           <div className="mt-4 grid grid-cols-3 gap-2">
             <MetricPill label="误导风险" value={result.risk_level} />
@@ -55,7 +55,7 @@ export default function VerifyResultCard({ result, claimTitle }: VerifyResultCar
         </div>
 
         <div className="rounded-3xl border border-[#20CDB6]/15 bg-white p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#0B6E63]">更准确的说法</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#0B6E63]">更准确的说法</p>
           <p className="mt-2 text-[15px] leading-relaxed text-slate-700">{result.correction}</p>
         </div>
 

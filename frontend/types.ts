@@ -119,6 +119,7 @@ export type SingleAnalyzeResult = SingleAnalyzeResponse | SingleAnalyzeRejectedR
 export interface SingleSampleData extends Omit<SingleAnalyzeResponse, 'status' | 'scope'> {
   scope?: 'explicit_claim' | 'implicit_guidance'
   sample_verify_results: VerifyResult[]
+  sample_actions: SingleActionAdvice[]
   sample_verified_claim_index?: number
   sample_verify_result?: VerifyResult
 }

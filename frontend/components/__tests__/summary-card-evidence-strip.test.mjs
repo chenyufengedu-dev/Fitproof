@@ -40,7 +40,6 @@ test('summary receives generated actions without inventing a new backend field',
 test('summary completion bar and compact cards follow the approved hierarchy', () => {
   assert.match(source, /data-summary-completion/)
   assert.match(source, /全部说法已核验/)
-  assert.match(source, /输出重点误导风险/)
   assert.match(source, /<article className="rounded-\[10px\]/)
 })
 

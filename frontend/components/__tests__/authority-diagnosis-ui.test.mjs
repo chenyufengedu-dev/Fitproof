@@ -58,7 +58,7 @@ test('authority evidence is presented as a flat clinical record instead of a nes
 
 test('display verdict uses exactly the same risk color as the stamp', () => {
   assert.match(diagnosisSource, /data-diagnosis-verdict/)
-  assert.match(authoritySource, /const riskColor = stampTone\(result\.risk_level\)/)
+  assert.match(authoritySource, /const riskColor = stampTone\(result\.verdict, result\.risk_level\)/)
   assert.match(authoritySource, /data-diagnosis-verdict[^\n]*style=\{\{ color: riskColor \}\}/)
 })
 
