@@ -7,7 +7,7 @@
 ## 给组员：怎么把项目跑起来
 
 ### 你需要准备
-- **Node.js 18+**（跑前端）
+- **Node.js 18.18+**（跑前端）
 - **Python 3.10+**（跑后端；本机开发用 3.13 也可）
 - **ffmpeg**（后端语音转写要用，建议 `conda install -c conda-forge ffmpeg`）
 - **自己的 API Key**：DeepSeek（必填，用于分析/答疑）、TikHub（选填，用于真实链接分析）
@@ -76,3 +76,15 @@ DEPLOY.md    单台云服务器部署手册（nginx + Next + FastAPI）
 
 ## 技术栈
 前端 Next.js 15 / TypeScript / Tailwind；后端 Python + FastAPI；大模型 DeepSeek（OpenAI 兼容）；视频信息 TikHub；语音转写 阿里云 Paraformer（或本地 Whisper）；画面理解 通义千问 VL；证据检索 bge-small-zh 向量 + 关键词混合。
+
+---
+
+## 资料来源与版权
+FitProof 是个人非商用项目，用于学习和健康科普，不构成医疗建议。
+
+- **来源**：证据库的结论整理自 WHO、中国和美国的政府机构、Cochrane、国内外医学会等公开发布的资料。每条都标明机构和文献，多数标有年份；完整清单和原文链接见 [`backend/evidence/registry.csv`](backend/evidence/registry.csv)。
+- **整理方式**：结论由 AI 从原文提取，多数是概括或翻译，也有少量直接摘录。如与原文不一致，以原文为准。
+- **版权**：原文版权归各发布机构所有，本仓库不提供文献全文。使用这些内容前，请先查看原机构的授权规定。
+- **WHO 资料**：多数按 [CC BY-NC-SA 3.0 IGO](https://creativecommons.org/licenses/by-nc-sa/3.0/igo/) 授权，相关结论沿用同一许可，仅限非商用。这些概括和翻译不是 WHO 制作的，WHO 不对其内容和准确性负责。
+- **无背书关系**：以上机构均未参与、审核或认可本项目。
+- **权利人联系**：如认为有内容不宜在此使用，请[提交 Issue](https://github.com/chenyufengedu-dev/Fitproof/issues)，核实后会尽快修改或删除。
