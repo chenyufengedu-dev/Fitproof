@@ -68,7 +68,8 @@ DASHSCOPE_ASR_MODEL = os.getenv("DASHSCOPE_ASR_MODEL", "paraformer-v2")
 DASHSCOPE_ASR_SAMPLE_RATE = int(os.getenv("DASHSCOPE_ASR_SAMPLE_RATE", "16000"))
 DASHSCOPE_ASR_WAIT_TIMEOUT = int(os.getenv("DASHSCOPE_ASR_WAIT_TIMEOUT", "120"))
 DASHSCOPE_BASE_URL = os.getenv("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
-DASHSCOPE_VL_MODEL = os.getenv("DASHSCOPE_VL_MODEL", "qwen3-vl-flash")
+# 旧的 qwen3-vl-flash 已被阿里云下线（返回 404 Model not exist）
+DASHSCOPE_VL_MODEL = os.getenv("DASHSCOPE_VL_MODEL", "qwen3.8-flash")
 MEDIA_FETCH_ORDER = os.getenv("MEDIA_FETCH_ORDER", "tikhub,upload")
 
 # 关键帧多模态：默认开启，可在 .env 设 ENABLE_KEYFRAMES=0 关闭
@@ -87,6 +88,8 @@ KEYFRAME_GRAB_WORKERS = int(os.getenv("KEYFRAME_GRAB_WORKERS", "3"))
 # 超时只在异常时起作用，给足余量；太小会让慢机器静默丢帧（正常一帧约 0.5s）。
 KEYFRAME_FFMPEG_TIMEOUT = int(os.getenv("KEYFRAME_FFMPEG_TIMEOUT", "20"))
 KEYFRAME_GRAB_RETRIES = int(os.getenv("KEYFRAME_GRAB_RETRIES", "1"))
+# 转写少于这么多字，视为几乎没有口播
+MIN_SPEECH_CHARS = 20
 KEYFRAME_OCR_FALLBACK = os.getenv("KEYFRAME_OCR_FALLBACK", "0") in ("1", "true", "True")
 MAX_KEYFRAMES = KEYFRAME_MAX
 
@@ -285,6 +288,22 @@ def extract_aweme_id(url: str) -> str | None:
     return m.group(1) if m else None
 
 
+def music_is_video_voice(detail: dict, duration: float | None) -> bool:
+    """「配乐」是不是这条视频自己的声音。
+
+    抖音把音频统一放在 music 字段：作者没配乐时，它就是视频原声；配了歌，它就是那首歌，
+    拿去转写只会得到歌词。用了别人的原声时也不是本视频的声音，所以还要核对作者和时长。
+    """
+    music = detail.get("music") or {}
+    if not ((music.get("play_url") or {}).get("uri")) or music.get("is_original_sound") is False:
+        return False
+    owner, author = music.get("owner_id"), (detail.get("author") or {}).get("uid")
+    if owner and author and str(owner) != str(author):
+        return False
+    length = music.get("duration")
+    return not (length and duration) or abs(float(length) - float(duration)) <= 2
+
+
 def fetch_video_detail(aweme_id: str) -> dict:
     headers = {"Authorization": f"Bearer {TIKHUB_TOKEN}"}
     params = {"aweme_id": aweme_id}
@@ -302,7 +321,6 @@ def fetch_video_detail(aweme_id: str) -> dict:
     author = author_data.get("nickname") or "作者未标注"
     avatar_urls = (author_data.get("avatar_thumb") or {}).get("url_list") or []
     author_avatar_url = next((url for url in avatar_urls if isinstance(url, str) and url.startswith(("http://", "https://"))), None)
-    audio_url = detail["music"]["play_url"]["uri"]
     video_obj = detail.get("video", {}) or {}
     video_urls = (video_obj.get("play_addr", {}) or {}).get("url_list") or []
     video_url = video_urls[0] if video_urls else None
@@ -321,6 +339,10 @@ def fetch_video_detail(aweme_id: str) -> dict:
     duration = None
     if isinstance(duration_raw, (int, float)) and duration_raw > 0:
         duration = float(duration_raw) / 1000 if duration_raw > 1000 else float(duration_raw)
+    voice_in_music = music_is_video_voice(detail, duration)
+    # 不是原声就直接转写视频本身（云端识别支持视频地址）；连视频地址都没有时才勉强用配乐
+    use_video_track = not voice_in_music and bool(video_url)
+    audio_url = video_url if use_video_track else ((detail.get("music") or {}).get("play_url") or {}).get("uri")
     published_at = None
     try:
         created_at = float(detail.get("create_time"))
@@ -334,6 +356,8 @@ def fetch_video_detail(aweme_id: str) -> dict:
         "author": author,
         "author_avatar_url": author_avatar_url,
         "audio_url": audio_url,
+        "audio_is_video": use_video_track,
+        "background_music": not voice_in_music,
         "video_url": video_url,
         "cover_url": cover_url,
         "duration": duration,
@@ -556,38 +580,74 @@ def transcribe_dashscope(path: str, audio_url: str | None = None) -> tuple[str, 
 
     if path and os.path.exists(path):
         try:
-            print("[asr] dashscope 录音文件识别：尝试本地文件路径")
-            return _transcribe_dashscope_recorded(Transcription, [path], api_key)
+            # 云端读不到本机路径，必须先传到 DashScope 的临时存储（48 小时后自动删除）
+            print("[asr] dashscope 录音文件识别：上传本地音频")
+            return _transcribe_dashscope_recorded(Transcription, [_upload_audio_to_dashscope(path, api_key)], api_key)
         except Exception as exc:
-            last_err = exc
-            print(f"[asr] dashscope 本地文件提交失败，回退 local Whisper: {str(exc)[:200]}")
-            return transcribe_local(path)
+            print(f"[asr] dashscope 本地文件转写失败，回退 local Whisper: {str(exc)[:200]}")
+            try:
+                return transcribe_local(path)
+            except ImportError:
+                # 没装 Whisper：报出真正的原因，而不是「缺少 whisper」
+                raise RuntimeError(f"DashScope ASR 失败: {exc}") from exc
 
     if last_err:
         raise RuntimeError(f"DashScope ASR 失败且无本地音频可回退: {last_err}") from last_err
     raise RuntimeError("DashScope ASR 需要 audio_url 或本地音频路径")
 
 
+def _upload_audio_to_dashscope(path: str, api_key: str) -> str:
+    from dashscope.utils.oss_utils import OssUtils
+
+    file_url, _certificate = OssUtils.upload(
+        model=os.getenv("DASHSCOPE_ASR_MODEL", DASHSCOPE_ASR_MODEL), file_path=path, api_key=api_key
+    )
+    return file_url
+
+
+def retry_on_network_error(action, attempts: int = 4):
+    """断网抖动时重试同一个查询。只用于查询，不用于会重复计费的提交。"""
+    for attempt in range(attempts):
+        try:
+            return action()
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            if attempt == attempts - 1:
+                raise
+            print(f"[network] 第 {attempt + 1}/{attempts} 次失败，重试: {str(exc)[:120]}")
+            time.sleep(2 ** attempt)
+
+
 def _transcribe_dashscope_recorded(Transcription: Any, file_urls: list[str], api_key: str) -> tuple[str, list[dict]]:
+    extra = {}
+    if any(url.startswith("oss://") for url in file_urls):
+        extra["headers"] = {"X-DashScope-OssResourceResolve": "enable"}
     task = Transcription.async_call(
         model=os.getenv("DASHSCOPE_ASR_MODEL", DASHSCOPE_ASR_MODEL),
         file_urls=file_urls,
         api_key=api_key,
         language_hints=["zh", "en"],
         timestamp_alignment_enabled=True,
+        **extra,
     )
     _raise_for_dashscope_response(task, "提交")
-    result = Transcription.wait(
+    # 任务已经提交并计费，断网时接着查同一个任务，不要整条作废
+    result = retry_on_network_error(lambda: Transcription.wait(
         task,
         api_key=api_key,
         wait_timeout=int(os.getenv("DASHSCOPE_ASR_WAIT_TIMEOUT", str(DASHSCOPE_ASR_WAIT_TIMEOUT))),
-    )
+    ))
     _raise_for_dashscope_response(result, "轮询")
     payload = _dashscope_transcription_payload(result)
     text, segments = _extract_dashscope_text_and_segments(payload)
     if not text:
-        raise RuntimeError("DashScope 录音文件识别未返回可用文本")
+        # 纯音乐或静音的视频就是没有口播，不是出错
+        print("[asr] 没有识别到人声")
+        return "", []
     return text, segments
+
+
+# 云端用「失败」表示「没听到人说话」
+ASR_NO_SPEECH_CODES = {"SUCCESS_WITH_NO_VALID_FRAGMENT", "ASR_RESPONSE_HAVE_NO_WORDS"}
 
 
 def _raise_for_dashscope_response(response: Any, stage: str) -> None:
@@ -605,24 +665,30 @@ def _dashscope_transcription_payload(result: Any) -> Any:
         if isinstance(results, list):
             payloads = []
             errors = []
+            no_speech = False
             for item in results:
                 if not isinstance(item, dict):
                     continue
                 status = str(item.get("subtask_status") or item.get("status") or "").upper()
+                if item.get("code") in ASR_NO_SPEECH_CODES:
+                    no_speech = True
+                    continue
                 if status and status not in ("SUCCEEDED", "SUCCESS"):
-                    errors.append(item.get("message") or item.get("error_message") or status)
+                    errors.append(" ".join(str(item[k]) for k in ("code", "message", "error_message") if item.get(k)) or status)
                     continue
                 url = item.get("transcription_url") or item.get("url")
                 if url:
-                    resp = requests.get(url, timeout=30)
+                    resp = retry_on_network_error(lambda: requests.get(url, timeout=30))
                     resp.raise_for_status()
                     payloads.extend(_normalize_dashscope_transcripts(resp.json()))
             if payloads:
                 return {"transcripts": payloads}
             if errors:
                 raise RuntimeError(f"DashScope 子任务失败: {'; '.join(str(e) for e in errors)}")
+            if no_speech:
+                return {"transcripts": []}
         if output.get("transcription_url"):
-            resp = requests.get(output["transcription_url"], timeout=30)
+            resp = retry_on_network_error(lambda: requests.get(output["transcription_url"], timeout=30))
             resp.raise_for_status()
             return resp.json()
     return output
@@ -769,17 +835,23 @@ def keyframe_budget(duration: float | None) -> int:
     return max(1, min(KEYFRAME_HARD_CAP, KEYFRAME_MAX + KEYFRAME_PER_MIN * int(duration_sec // 60)))
 
 
+def dense_keyframe_budget(duration: float | None) -> int:
+    """靠字幕讲内容的视频，字幕两三秒一换，要抽得更密；仍受总上限约束。"""
+    return max(keyframe_budget(duration), min(KEYFRAME_HARD_CAP, int(float(duration or 0) / 2.5)))
+
+
 def pick_keyframe_times(
     segments: list[dict] | None,
     interval: int | None = None,
     sample_limit: int | None = None,
     duration: float | None = None,
+    dense: bool = False,
 ) -> list[dict]:
     """在全片时长内均匀采样；抽帧失败由调用方按 best-effort 处理。"""
     duration_sec = estimate_video_duration(segments, duration=duration)
     if duration_sec <= 0:
         return []
-    target = keyframe_budget(duration_sec)
+    target = dense_keyframe_budget(duration_sec) if dense else keyframe_budget(duration_sec)
     times = [duration_sec * (i + 0.5) / target for i in range(target)]
     print(f"[keyframe] 定时采样 {len(times)} 个时间点: {times}")
     return [{"time": t} for t in times]
@@ -893,6 +965,8 @@ def describe_frame(path: str) -> str:
     client = get_dashscope_vl_client()
     prompt = (
         "描述这帧里与健康说法相关的信息——文字/表格数据/图表趋势/动作示范；"
+        "画面上有字幕或标注时，先逐字抄下来，再用一句话描述画面；"
+        "只写画面里看得到的，不解释、不评价、不补充功效；"
         "若只是人脸、转场、与健康无关，只回“无”。"
     )
     resp = client.chat.completions.create(
@@ -907,7 +981,8 @@ def describe_frame(path: str) -> str:
             }
         ],
         temperature=0.1,
-        max_tokens=512,
+        max_tokens=1024,
+        extra_body={"enable_thinking": False},
     )
     return (resp.choices[0].message.content or "").strip()
 
@@ -1002,11 +1077,14 @@ def _describe_frames_parallel(frames: list[dict]) -> list[dict]:
         return []
     workers = min(KEYFRAME_WORKERS, max(1, len(frames)))
 
+    failures: list[str] = []
+
     def one(frame: dict) -> dict | None:
         try:
             text = describe_frame(frame["path"])
         except Exception as e:
             print(f"[keyframe] t={frame['time']}s 视觉解读失败，跳过: {e}")
+            failures.append(str(e))
             if not KEYFRAME_OCR_FALLBACK:
                 return None
             try:
@@ -1032,6 +1110,8 @@ def _describe_frames_parallel(frames: list[dict]) -> list[dict]:
                     out.append(item)
             except Exception as e:
                 print(f"[keyframe] 并行视觉解读失败: {e}")
+    if failures and len(failures) == len(frames):
+        print(f"[keyframe] 全部 {len(frames)} 帧都解读失败，请检查 DASHSCOPE_VL_MODEL 和密钥: {failures[0][:200]}")
     return sorted(out, key=lambda item: item["time"])
 
 
@@ -1094,11 +1174,14 @@ def sample_keyframes(
     duration: float | None = None,
     max_frames: int | None = None,
     phash_threshold: int | None = None,
+    dense: bool = False,
 ) -> list[dict]:
     """仅做定时采样、抽帧和去重；调用方负责视觉解读与清理临时帧。"""
     duration_sec = estimate_video_duration(segments or [], duration=duration)
-    max_frames = max(1, int(max_frames)) if max_frames is not None else keyframe_budget(duration_sec)
-    picks = pick_keyframe_times(segments or [], duration=duration)
+    if max_frames is None:
+        max_frames = dense_keyframe_budget(duration_sec) if dense else keyframe_budget(duration_sec)
+    max_frames = max(1, int(max_frames))
+    picks = pick_keyframe_times(segments or [], duration=duration, dense=dense)
     grabbed = _grab_frames_parallel(video_ref, picks)
     deduped_all = dedupe_frames_by_phash(grabbed, threshold=phash_threshold)
     deduped = deduped_all[:max_frames]
@@ -1141,6 +1224,15 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
     else:
         full_url = media.get("url") or link or ""
 
+    def fetch_audio_file() -> str:
+        if not media.get("audio_is_video"):
+            return download_mp3(media["audio_url"])
+        video_path = download_video(media["audio_url"])
+        try:
+            return extract_audio_from_video(video_path)
+        finally:
+            remove_file_quietly(video_path)
+
     def run_audio_line() -> tuple[str, list[dict], str]:
         mp3_path = ""
         audio_path = media.get("audio_path")
@@ -1152,13 +1244,13 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
                 raw, segs = transcribe("", audio_url=audio_url)
             except Exception as e:
                 print(f"[asr] URL 直传失败，下载音频后重试/回退: {str(e)[:200]}")
-                mp3_path = download_mp3(audio_url)
+                mp3_path = fetch_audio_file()
                 try:
                     raw, segs = transcribe(mp3_path)
                 finally:
                     remove_file_quietly(mp3_path)
         elif audio_url:
-            mp3_path = download_mp3(audio_url)
+            mp3_path = fetch_audio_file()
             try:
                 raw, segs = transcribe(mp3_path)
             finally:
@@ -1177,7 +1269,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
             print(f"[extract] 视频{index} 清洗后 clean_text={len(cleaned)} 字")
         return cleaned, segs, raw
 
-    def grab_and_sample() -> list[dict]:
+    def grab_and_sample(dense: bool) -> list[dict]:
         """下载/定位视频并抽帧去重。仅在确实需要画面（视觉解读，或无现成封面兜底）时才调。"""
         video_ref = media.get("video_path")
         temp_video_path = ""
@@ -1189,7 +1281,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
                 temp_video_path = download_video(video_url)
                 video_ref = temp_video_path
             duration_segment = [{"start": float(media["duration"])}] if media.get("duration") else []
-            return sample_keyframes(video_ref, duration_segment)
+            return sample_keyframes(video_ref, duration_segment, **({"dense": True} if dense else {}))
         except Exception as e:
             print(f"[keyframe] 视频 {index} 抽帧流程失败: {e}")
             return []
@@ -1197,7 +1289,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
             if temp_video_path:
                 remove_file_quietly(temp_video_path)
 
-    def build_keyframes(need_visual: bool) -> list[dict]:
+    def build_keyframes(need_visual: bool, dense: bool = False) -> list[dict]:
         if not ENABLE_KEYFRAMES:
             return []
 
@@ -1207,7 +1299,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
             return [{"time": 0, "image": media["cover_url"], "screen_text": ""}]
 
         # 需要视觉解读，或无现成封面需回退抽帧：才下载/抽帧
-        deduped_frames = grab_and_sample()
+        deduped_frames = grab_and_sample(dense)
         if not deduped_frames:
             return []
         try:
@@ -1228,16 +1320,26 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
     try:
         content_route = route_video_metadata(media)
         if content_route is None:
-            clean_text, segments, raw_text = run_audio_line()
-            content_route = route_video_content(media, clean_text)
+            # 配了音乐或几乎没人说话的视频，说法往往只写在字幕里：先看画面，不能只凭标题猜
+            if media.get("background_music"):
+                with ThreadPoolExecutor(max_workers=1) as pool:  # 听和看同时做，省一半等待
+                    visual = pool.submit(build_keyframes, True, True)
+                    clean_text, segments, raw_text = run_audio_line()
+                    keyframes = visual.result()
+            else:
+                clean_text, segments, raw_text = run_audio_line()
+                if len(clean_text) < MIN_SPEECH_CHARS:
+                    keyframes = build_keyframes(True, dense=True)
+            content_route = route_video_content(media, clean_text, keyframes or None)
             if content_route["decision"] == "inspect_visual":
-                keyframes = build_keyframes(True)
                 if not keyframes:
-                    raise ContentRoutingError("内容路由需要画面，但未能提取有效画面")
-                content_route = route_video_content(media, clean_text, keyframes)
+                    keyframes = build_keyframes(True)
+                    if not keyframes:
+                        raise ContentRoutingError("内容路由需要画面，但未能提取有效画面")
+                    content_route = route_video_content(media, clean_text, keyframes)
                 if content_route["decision"] == "inspect_visual":
                     raise ContentRoutingError("查看画面后仍无法判断内容范围")
-            elif content_route["decision"] == "continue":
+            elif content_route["decision"] == "continue" and not keyframes:
                 keyframes = build_keyframes(False)
         print(
             f"[content-route] 视频 {index} scope={content_route['scope']} "
@@ -1389,7 +1491,7 @@ CLAIM_ORIGIN_FORBIDDEN_PATTERN = re.compile(
 
 def video_to_claim_prompt(topic: str, video: dict) -> str:
     timeline = build_media_timeline(video.get("segments"), video.get("keyframes")) or "  无可用时间线内容"
-    return f"""你是 FitProof 的健康短视频信息拆解助手。请从单条视频中拆出 3~5 条「可核验主张」。
+    return f"""你是 FitProof 的健康短视频信息拆解助手。请从单条视频中拆出最多 5 条「可核验主张」，视频里有几条就写几条，不要凑数。
 较公认的说法也要列出，不能只挑刺；目标是让用户选择自己最想核验的一条。
 
 【话题】
@@ -1405,8 +1507,11 @@ def video_to_claim_prompt(topic: str, video: dict) -> str:
 {timeline}
 
 要求：
-1. 每条 claim 尽量保留视频原话或接近原话，不要改写成学术结论。
-2. video_refs 标出该主张来自视频1的大致时间，格式 {{"id":1,"time":"0:12"}}。
+1. 每条 claim 尽量保留视频原话或接近原话，不要改写成学术结论；只写视频说过的内容，不替它补充或引申，也不要在括号里加注解。
+   claim 必须是视频自己的观点。视频在反驳某个说法时，写它的观点（如「断食三天并不能排毒」），不要把它反对的说法当成它的主张。
+   转写是机器听写的，同音错字要按上下文改对（如「皮脂醇」应为「皮质醇」、「一周一到两天」在讲减重速度时应为「一周一到两斤」）；混入的背景音乐歌词要忽略。
+   个人经历、口味和价格感受不能核验，不要列；同一条里不要塞两三个不同的观点，挑最值得核验的一个写。
+2. video_refs 标出该主张在上面时间轴里出现的时间，格式 {{"id":1,"time":"0:12"}}；只出现在标题里、时间轴上没有的，video_refs 写 []，不要猜时间。
 3. signal 只能从 ["疑似夸大","有条件","较公认","有争议"] 中选择。
 4. why 用一句话说明为什么值得核验。
 5. icon 表示「这条说法主要在讲什么东西」，只能从下面清单里选一个，拿不准就填 general：
@@ -1428,7 +1533,17 @@ JSON 格式：
 ]}}"""
 
 
-def normalize_claims(data: dict) -> list[dict]:
+def clock_to_seconds(value: str) -> int | None:
+    parts = value.split(":")
+    if not 2 <= len(parts) <= 3 or not all(part.isdigit() for part in parts):
+        return None
+    total = 0
+    for part in parts:
+        total = total * 60 + int(part)
+    return total
+
+
+def normalize_claims(data: dict, duration: float | None = None) -> list[dict]:
     claims = data.get("claims", [])
     if not isinstance(claims, list):
         return []
@@ -1446,6 +1561,9 @@ def normalize_claims(data: dict) -> list[dict]:
                 if not isinstance(ref, dict):
                     continue
                 time_value = str(ref.get("time") or "").strip()
+                seconds = clock_to_seconds(time_value)
+                if time_value and duration and (seconds is None or seconds > duration + 1):
+                    continue  # 比视频还长的时间点是编的，点过去也打不开
                 if time_value:
                     # 模型有时写成 "视频1"，取其中的数字，别让一个编号格式毁掉整条视频
                     digits = re.sub(r"\D", "", str(ref.get("id") or ""))
@@ -1483,7 +1601,7 @@ def extract_claims_from_video(video: dict, topic: str = "") -> dict:
     prompt = video_to_claim_prompt(topic, video)
     raw = llm_chat(prompt, max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
     data = parse_json_loose(raw) or {}
-    claims = normalize_claims(data)
+    claims = normalize_claims(data, video.get("duration_seconds"))
     if not claims:
         raise HTTPException(status_code=500, detail="AI 未能拆出可核验主张")
     return {
@@ -1507,8 +1625,8 @@ def finish_single_analysis(video: dict, topic: str) -> dict:
         }
     if route.get("decision") != "continue":
         raise ContentRoutingError("视频内容路由尚未完成")
-    if not video.get("clean_text"):
-        raise HTTPException(status_code=502, detail="未能提取到视频文本内容")
+    if not video.get("clean_text") and not any(frame.get("screen_text") for frame in video.get("keyframes") or []):
+        raise HTTPException(status_code=502, detail="这条视频里没有识别到口播或画面文字，无法核验")
     result = extract_claims_from_video(video, topic)
     result.update({
         "status": "accepted",

@@ -100,13 +100,13 @@ class MediaFetcherTests(unittest.TestCase):
                 patch.object(main, "resolve_url", return_value="https://www.douyin.com/video/123456"), \
                 patch.object(main, "fetch_media", return_value=media), \
                 patch.object(main, "route_video_metadata", return_value=None), \
-                patch.object(main, "transcribe", return_value=("原始文本", [
-                    {"start": 1.0, "text": "原始文本"}
+                patch.object(main, "transcribe", return_value=("这是一段足够长的原始文本，用来模拟正常的口播内容", [
+                    {"start": 1.0, "text": "这是一段足够长的原始文本，用来模拟正常的口播内容"}
                 ])) as transcribe, \
                 patch.object(main, "sample_keyframes", return_value=[{"time": 5, "path": "frame.jpg"}]) as keyframes, \
                 patch.object(main, "route_video_content", side_effect=[
-                    {"scope": "pending_visual", "decision": "inspect_visual", "need_visual": True, "reason": "表格线索", "quotes": ["原始文本"]},
-                    {"scope": "explicit_claim", "decision": "continue", "need_visual": False, "reason": "画面已确认", "quotes": ["原始文本"]},
+                    {"scope": "pending_visual", "decision": "inspect_visual", "need_visual": True, "reason": "表格线索", "quotes": ["这是一段足够长的原始文本，用来模拟正常的口播内容"]},
+                    {"scope": "explicit_claim", "decision": "continue", "need_visual": False, "reason": "画面已确认", "quotes": ["这是一段足够长的原始文本，用来模拟正常的口播内容"]},
                 ]), \
                 patch.object(main, "_describe_frames_parallel", return_value=[{"time": 5, "screen_text": "表格"}]), \
                 patch.object(main, "remove_file_quietly") as remove_file:
@@ -119,7 +119,7 @@ class MediaFetcherTests(unittest.TestCase):
             "local-audio.mp3",
             "local-video.mp4",
         ])
-        self.assertEqual(video["clean_text"], "原始文本")
+        self.assertEqual(video["clean_text"], "这是一段足够长的原始文本，用来模拟正常的口播内容")
         self.assertEqual(video["keyframes"], [{"time": 5, "screen_text": "表格"}])
 
     def test_ytdlp_fetcher_has_been_removed(self):

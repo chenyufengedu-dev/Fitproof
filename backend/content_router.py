@@ -141,6 +141,7 @@ scope 只能是 explicit_claim、implicit_guidance、health_context_only、unrel
 decision 只能是 continue、stop、inspect_visual。
 明确健康主张和健康目标导向的可模仿方案继续；仅健康场景或完全无关停止。
 “减脂期我每天这样吃”属于 implicit_guidance。普通生活记录不自动视为建议。
+转写可能混入背景音乐的歌词：歌词与主题无关时忽略，以标题和画面为准。
 只有必须查看尚未解读的动作、食物、报告或图表才能判断时才使用 pending_visual/inspect_visual。
 quotes 必须逐字来自输入，不得补写；没有可引用原话时返回空数组。
 need_visual 只有在 decision 为 inspect_visual 时才为 true，其他决定必须为 false。

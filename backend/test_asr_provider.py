@@ -79,12 +79,12 @@ class AsrProviderTests(unittest.TestCase):
                 patch.object(main, "fetch_media", return_value=detail), \
                 patch.object(main, "route_video_metadata", return_value=None), \
                 patch.object(main, "download_mp3") as download_mp3, \
-                patch.object(main, "transcribe", return_value=("原始文本", [
-                    {"start": 1.0, "text": "原始文本"}
+                patch.object(main, "transcribe", return_value=("这是一段足够长的原始文本，用来模拟正常的口播内容", [
+                    {"start": 1.0, "text": "这是一段足够长的原始文本，用来模拟正常的口播内容"}
                 ])) as transcribe, \
                 patch.object(main, "route_video_content", return_value={
                     "scope": "explicit_claim", "decision": "continue", "need_visual": False,
-                    "reason": "明确主张", "quotes": ["原始文本"],
+                    "reason": "明确主张", "quotes": ["这是一段足够长的原始文本，用来模拟正常的口播内容"],
                 }), \
                 patch.object(main, "extract_keyframes", return_value=[]), \
                 patch.object(main, "clean_transcript", return_value="清洗文本") as clean_transcript:
@@ -93,8 +93,8 @@ class AsrProviderTests(unittest.TestCase):
         download_mp3.assert_not_called()
         transcribe.assert_called_once_with("", audio_url="https://example.test/audio.mp3")
         clean_transcript.assert_not_called()
-        self.assertEqual(video["clean_text"], "原始文本")
-        self.assertEqual(video["segments"], [{"start": 1.0, "text": "原始文本"}])
+        self.assertEqual(video["clean_text"], "这是一段足够长的原始文本，用来模拟正常的口播内容")
+        self.assertEqual(video["segments"], [{"start": 1.0, "text": "这是一段足够长的原始文本，用来模拟正常的口播内容"}])
 
     def test_extract_one_video_downloads_for_local_provider(self):
         from backend import main
@@ -113,10 +113,10 @@ class AsrProviderTests(unittest.TestCase):
                 patch.object(main, "fetch_media", return_value=detail), \
                 patch.object(main, "route_video_metadata", return_value=None), \
                 patch.object(main, "download_mp3", return_value="local.mp3") as download_mp3, \
-                patch.object(main, "transcribe", return_value=("原始文本", [])) as transcribe, \
+                patch.object(main, "transcribe", return_value=("这是一段足够长的原始文本，用来模拟正常的口播内容", [])) as transcribe, \
                 patch.object(main, "route_video_content", return_value={
                     "scope": "explicit_claim", "decision": "continue", "need_visual": False,
-                    "reason": "明确主张", "quotes": ["原始文本"],
+                    "reason": "明确主张", "quotes": ["这是一段足够长的原始文本，用来模拟正常的口播内容"],
                 }), \
                 patch.object(main, "clean_transcript", return_value="清洗文本"), \
                 patch.object(os, "remove"):

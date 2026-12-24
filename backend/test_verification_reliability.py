@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -171,6 +172,156 @@ class RobustnessTests(unittest.TestCase):
                 self.assertIn("500 字以内", response.json()["detail"])
         llm.assert_not_called()
         raw.assert_not_called()
+
+
+def douyin_detail(music, video_ms=31034):
+    return {"data": {"aweme_detail": {
+        "item_title": "标题", "author": {"nickname": "作者", "uid": "1"}, "music": music,
+        "video": {"duration": video_ms, "play_addr": {"url_list": ["https://v.test/video.mp4"]}},
+    }}}
+
+
+class VideoSoundTests(unittest.TestCase):
+    """抖音的 music 字段可能是原声，也可能是配乐。转写错了，说法就全是编的。"""
+
+    def fetch(self, music):
+        with patch.object(main.requests, "get") as get:
+            get.return_value.json.return_value = douyin_detail(music)
+            return main.fetch_video_detail("1")
+
+    def test_background_song_is_never_transcribed_as_the_voice(self):
+        song = {"play_url": {"uri": "https://m.test/song.mp3"}, "duration": 93, "is_original_sound": False}
+        others_voice = {"play_url": {"uri": "https://m.test/other.mp3"}, "duration": 31, "is_original_sound": True, "owner_id": "2"}
+        longer = {"play_url": {"uri": "https://m.test/long.mp3"}, "duration": 93, "is_original_sound": True, "owner_id": "1"}
+        for music in (song, others_voice, longer, None, {}):
+            detail = self.fetch(music)
+            self.assertEqual(detail["audio_url"], "https://v.test/video.mp4", music)
+            self.assertTrue(detail["audio_is_video"] and detail["background_music"], music)
+
+    def test_original_sound_uses_the_smaller_audio_file(self):
+        detail = self.fetch({"play_url": {"uri": "https://m.test/voice.mp3"}, "duration": 31, "is_original_sound": True, "owner_id": "1"})
+        self.assertEqual(detail["audio_url"], "https://m.test/voice.mp3")
+        self.assertFalse(detail["audio_is_video"] or detail["background_music"])
+
+
+class CloudTranscriptionTests(unittest.TestCase):
+    def setUp(self):
+        self.api = MagicMock()
+        for target in (patch.object(main.time, "sleep"), patch.object(main, "_raise_for_dashscope_response")):
+            target.start()
+            self.addCleanup(target.stop)
+
+    def run_task(self, url="https://m.test/a.mp3"):
+        return main._transcribe_dashscope_recorded(self.api, [url], "key")
+
+    def test_network_drop_while_waiting_keeps_the_paid_task(self):
+        self.api.wait.side_effect = [main.requests.exceptions.SSLError("断了"), main.requests.Timeout("慢"), "done"]
+        with patch.object(main, "_dashscope_transcription_payload", return_value={}), \
+                patch.object(main, "_extract_dashscope_text_and_segments", return_value=("你好", [])):
+            self.assertEqual(self.run_task(), ("你好", []))
+        self.assertEqual(self.api.async_call.call_count, 1)
+        self.assertEqual(self.api.wait.call_count, 3)
+
+    def test_video_without_speech_is_not_an_error(self):
+        output = {"results": [{"subtask_status": "FAILED", "code": "SUCCESS_WITH_NO_VALID_FRAGMENT", "message": "x"}]}
+        self.api.wait.return_value = SimpleNamespace(output=output)
+        self.assertEqual(self.run_task(), ("", []))
+
+    def test_real_subtask_failure_reports_its_code(self):
+        output = {"results": [{"subtask_status": "FAILED", "code": "FILE_DOWNLOAD_FAILED", "message": "x"}]}
+        self.api.wait.return_value = SimpleNamespace(output=output)
+        with self.assertRaisesRegex(RuntimeError, "FILE_DOWNLOAD_FAILED"):
+            self.run_task()
+
+    def test_local_file_is_uploaded_before_transcription(self):
+        with tempfile.NamedTemporaryFile(suffix=".mp3") as audio, \
+                patch.dict("os.environ", {"DASHSCOPE_API_KEY": "key"}), \
+                patch.object(main, "_upload_audio_to_dashscope", return_value="oss://tmp/a.mp3"), \
+                patch.object(main, "_transcribe_dashscope_recorded", return_value=("你好", [])) as recorded:
+            self.assertEqual(main.transcribe_dashscope(audio.name), ("你好", []))
+            self.assertEqual(recorded.call_args.args[1], ["oss://tmp/a.mp3"])
+            # 没装 Whisper 时要报真正的原因
+            recorded.side_effect = RuntimeError("余额不足")
+            with patch.object(main, "transcribe_local", side_effect=ImportError("No module named 'whisper'")), \
+                    self.assertRaisesRegex(RuntimeError, "余额不足"):
+                main.transcribe_dashscope(audio.name)
+
+    def test_uploaded_file_asks_the_cloud_to_resolve_it(self):
+        with patch.object(main, "_dashscope_transcription_payload", return_value={}), \
+                patch.object(main, "_extract_dashscope_text_and_segments", return_value=("你好", [])):
+            self.run_task("oss://tmp/a.mp3")
+        self.assertEqual(self.api.async_call.call_args.kwargs["headers"], {"X-DashScope-OssResourceResolve": "enable"})
+
+
+class CaptionOnlyVideoTests(unittest.TestCase):
+    route = {"scope": "explicit_claim", "decision": "continue", "need_visual": False, "reason": "r", "quotes": ["q"]}
+
+    def extract(self, speech, **media):
+        detail = {"title": "五黑饮", "author": "作者", "audio_url": "https://v.test/a", "video_url": "https://v.test/v.mp4",
+                  "cover_url": "https://v.test/c.jpg", "duration": 31.0, **media}
+        with patch.dict("os.environ", {"ASR_PROVIDER": "dashscope"}), \
+                patch.object(main, "route_video_metadata", return_value=None), \
+                patch.object(main, "transcribe", return_value=(speech, [])), \
+                patch.object(main, "download_video", return_value="v.mp4"), \
+                patch.object(main, "remove_file_quietly"), \
+                patch.object(main, "sample_keyframes", return_value=[{"time": 6, "path": "f.jpg"}]) as sample, \
+                patch.object(main, "_describe_frames_parallel", return_value=[{"time": 6, "screen_text": "黑米富含花青素"}]), \
+                patch.object(main, "route_video_content", return_value=self.route) as route:
+            return main.extract_one_video(1, "https://v.douyin.com/x/", media=detail), sample, route
+
+    def test_captions_are_read_when_the_sound_says_nothing(self):
+        for speech, media in (("", {}), ("Thank.", {}), ("这是一段足够长的歌词内容，听起来像有人在说话一样", {"background_music": True})):
+            video, sample, route = self.extract(speech, **media)
+            self.assertEqual([frame["screen_text"] for frame in video["keyframes"]], ["黑米富含花青素"], speech)
+            self.assertTrue(sample.call_args.kwargs["dense"])
+            self.assertTrue(route.call_args.args[2])
+
+    def test_talking_video_does_not_pay_for_reading_frames(self):
+        video, sample, _ = self.extract("这是一段足够长的正常口播内容，讲的是高血压怎么吃药")
+        sample.assert_not_called()
+        self.assertEqual(video["keyframes"][0]["image"], "https://v.test/c.jpg")
+
+    def test_sound_is_taken_from_the_video_when_the_cloud_cannot_reach_it(self):
+        heard = []
+
+        def transcribe(path, audio_url=None):
+            heard.append(path or audio_url)
+            if audio_url:
+                raise RuntimeError("云端打不开这个地址")
+            return "这是一段足够长的正常口播内容，讲的是高血压怎么吃药", []
+
+        detail = {"title": "t", "author": "a", "audio_url": "https://v.test/v.mp4", "audio_is_video": True,
+                  "cover_url": "https://v.test/c.jpg", "duration": 31.0}
+        with patch.dict("os.environ", {"ASR_PROVIDER": "dashscope"}), \
+                patch.object(main, "route_video_metadata", return_value=None), \
+                patch.object(main, "transcribe", side_effect=transcribe), \
+                patch.object(main, "download_video", return_value="v.mp4"), \
+                patch.object(main, "extract_audio_from_video", return_value="voice.mp3"), \
+                patch.object(main, "download_mp3") as download_mp3, \
+                patch.object(main, "remove_file_quietly") as remove, \
+                patch.object(main, "route_video_content", return_value=self.route):
+            main.extract_one_video(1, "https://v.douyin.com/x/", media=detail)
+        self.assertEqual(heard, ["https://v.test/v.mp4", "voice.mp3"])
+        download_mp3.assert_not_called()
+        self.assertEqual({call.args[0] for call in remove.call_args_list}, {"v.mp4", "voice.mp3"})
+
+    def test_dense_sampling_stays_within_the_cap(self):
+        self.assertEqual(main.dense_keyframe_budget(31), 12)
+        self.assertLessEqual(main.dense_keyframe_budget(3600), main.KEYFRAME_HARD_CAP)
+        self.assertGreaterEqual(main.dense_keyframe_budget(None), 1)
+
+    def test_captions_alone_are_enough_but_nothing_at_all_is_not(self):
+        video = {"content_route": self.route, "clean_text": "", "keyframes": [{"time": 6, "screen_text": "黑米富含花青素"}]}
+        with patch.object(main, "extract_claims_from_video", return_value={"claims": []}):
+            self.assertEqual(main.finish_single_analysis(video, "t")["status"], "accepted")
+            with self.assertRaises(main.HTTPException):
+                main.finish_single_analysis({**video, "keyframes": [{"time": 0, "screen_text": ""}]}, "t")
+
+    def test_time_points_beyond_the_video_are_dropped(self):
+        claim = {"claim": "黑米富含花青素", "signal": "较公认", "why": "w",
+                 "video_refs": [{"id": 1, "time": "0:06"}, {"id": 1, "time": "1:31"}]}
+        refs = main.normalize_claims({"claims": [claim]}, 31.0)[0]["video_refs"]
+        self.assertEqual([ref["time"] for ref in refs], ["0:06"])
 
 
 if __name__ == "__main__":

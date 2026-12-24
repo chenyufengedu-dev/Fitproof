@@ -113,18 +113,18 @@ class KeyframePipelineTests(unittest.TestCase):
 
         def transcribe_with_trace(_path, audio_url=None):
             events.append("asr")
-            return "原始文本", [{"start": 10.0, "text": "原始文本"}]
+            return "这是一段足够长的原始文本，用来模拟正常的口播内容", [{"start": 10.0, "text": "这是一段足够长的原始文本，用来模拟正常的口播内容"}]
 
         def route_with_trace(_media, clean_text, keyframes=None):
             events.append(("route", clean_text, bool(keyframes)))
             if keyframes:
                 return {
                     "scope": "explicit_claim", "decision": "continue",
-                    "need_visual": False, "reason": "画面已确认", "quotes": ["原始文本"],
+                    "need_visual": False, "reason": "画面已确认", "quotes": ["这是一段足够长的原始文本，用来模拟正常的口播内容"],
                 }
             return {
                 "scope": "pending_visual", "decision": "inspect_visual",
-                "need_visual": True, "reason": "需查看图表", "quotes": ["原始文本"],
+                "need_visual": True, "reason": "需查看图表", "quotes": ["这是一段足够长的原始文本，用来模拟正常的口播内容"],
             }
 
         def sampling_with_trace(_video_url, _segments):
@@ -143,11 +143,11 @@ class KeyframePipelineTests(unittest.TestCase):
 
         self.assertEqual(events, [
             "asr",
-            ("route", "原始文本", False),
+            ("route", "这是一段足够长的原始文本，用来模拟正常的口播内容", False),
             "sample_keyframes",
-            ("route", "原始文本", True),
+            ("route", "这是一段足够长的原始文本，用来模拟正常的口播内容", True),
         ])
-        self.assertEqual(video["clean_text"], "原始文本")
+        self.assertEqual(video["clean_text"], "这是一段足够长的原始文本，用来模拟正常的口播内容")
         self.assertEqual(video["keyframes"], [{"time": 10, "screen_text": "图表"}])
         self.assertEqual(video["content_route"]["scope"], "explicit_claim")
 
@@ -197,14 +197,14 @@ class KeyframePipelineTests(unittest.TestCase):
                 patch.object(main, "resolve_url", return_value="https://www.douyin.com/video/123456"), \
                 patch.object(main, "fetch_media", return_value=detail), \
                 patch.object(main, "route_video_metadata", return_value=None), \
-                patch.object(main, "transcribe", return_value=("原始文本", [
-                    {"start": 1.0, "text": "原始文本"}
+                patch.object(main, "transcribe", return_value=("这是一段足够长的原始文本，用来模拟正常的口播内容", [
+                    {"start": 1.0, "text": "这是一段足够长的原始文本，用来模拟正常的口播内容"}
                 ])), \
                 patch.object(main, "download_video", return_value="local-video.mp4") as download_video, \
                 patch.object(main, "sample_keyframes", return_value=[{"time": 5, "path": "frame.jpg"}]) as keyframes, \
                 patch.object(main, "route_video_content", side_effect=[
-                    {"scope": "pending_visual", "decision": "inspect_visual", "need_visual": True, "reason": "表格线索", "quotes": ["原始文本"]},
-                    {"scope": "explicit_claim", "decision": "continue", "need_visual": False, "reason": "画面已确认", "quotes": ["原始文本"]},
+                    {"scope": "pending_visual", "decision": "inspect_visual", "need_visual": True, "reason": "表格线索", "quotes": ["这是一段足够长的原始文本，用来模拟正常的口播内容"]},
+                    {"scope": "explicit_claim", "decision": "continue", "need_visual": False, "reason": "画面已确认", "quotes": ["这是一段足够长的原始文本，用来模拟正常的口播内容"]},
                 ]), \
                 patch.object(main, "_describe_frames_parallel", return_value=[{"time": 5, "screen_text": "表格"}]), \
                 patch.object(main, "remove_file_quietly") as remove_file:
@@ -232,13 +232,13 @@ class KeyframePipelineTests(unittest.TestCase):
                 patch.object(main, "resolve_url", return_value="https://www.douyin.com/video/123456"), \
                 patch.object(main, "fetch_media", return_value=detail), \
                 patch.object(main, "route_video_metadata", return_value=None), \
-                patch.object(main, "transcribe", return_value=("原始文本", [
-                    {"start": 1.0, "text": "原始文本"}
+                patch.object(main, "transcribe", return_value=("这是一段足够长的原始文本，用来模拟正常的口播内容", [
+                    {"start": 1.0, "text": "这是一段足够长的原始文本，用来模拟正常的口播内容"}
                 ])), \
                 patch.object(main, "download_video", side_effect=RuntimeError("CDN拒绝")), \
                 patch.object(main, "route_video_content", return_value={
                     "scope": "pending_visual", "decision": "inspect_visual", "need_visual": True,
-                    "reason": "需查看画面", "quotes": ["原始文本"],
+                    "reason": "需查看画面", "quotes": ["这是一段足够长的原始文本，用来模拟正常的口播内容"],
                 }), \
                 patch.object(main, "sample_keyframes") as keyframes:
             with self.assertRaises(main.ContentRoutingError):
@@ -258,10 +258,10 @@ class KeyframePipelineTests(unittest.TestCase):
                 patch.object(main, "resolve_url", return_value="https://www.douyin.com/video/123456"), \
                 patch.object(main, "fetch_media", return_value=detail), \
                 patch.object(main, "route_video_metadata", return_value=None), \
-                patch.object(main, "transcribe", return_value=("今天出去散步", [])), \
+                patch.object(main, "transcribe", return_value=("今天出去散步，路上看到很多花，回家之后吃饭休息", [])), \
                 patch.object(main, "route_video_content", return_value={
                     "scope": "health_context_only", "decision": "stop", "need_visual": False,
-                    "reason": "只有生活记录", "quotes": ["今天出去散步"],
+                    "reason": "只有生活记录", "quotes": ["今天出去散步，路上看到很多花，回家之后吃饭休息"],
                 }), \
                 patch.object(main, "sample_keyframes") as sample, \
                 patch.object(main, "_describe_frames_parallel") as describe:
