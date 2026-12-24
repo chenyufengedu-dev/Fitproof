@@ -91,7 +91,15 @@ export async function verifyClaimStream(
   let buffer = ''
   let result: VerifyResult | null = null
   while (true) {
-    const { done, value } = await reader.read()
+    let chunk: ReadableStreamReadResult<Uint8Array>
+    try {
+      chunk = await reader.read()
+    } catch (error) {
+      // 结论已经拿到，只是后面的溯源没等到：结论照常有效
+      if (result) return result
+      throw error
+    }
+    const { done, value } = chunk
     buffer += decoder.decode(value || new Uint8Array(), { stream: !done })
     const frames = buffer.split('\n\n')
     buffer = frames.pop() || ''
@@ -105,7 +113,10 @@ export async function verifyClaimStream(
         onStep?.({ step: 'claim_origin', label: '分析说法流传成因', status: 'done' })
         return { ...result, claim_origin: event.origin || null }
       }
-      if (event.type === 'error') throw new Error(event.message || '流式核验失败')
+      if (event.type === 'error') {
+        if (result) return result
+        throw new Error(event.message || '流式核验失败')
+      }
     }
     if (done) break
   }
@@ -161,6 +172,7 @@ export async function followupSingleStream(
   const decoder = new TextDecoder()
   let buffer = ''
   let answer = ''
+  let finished = false
   const consumeFrame = (frame: string) => {
     const line = frame.split('\n').find((item) => item.startsWith('data: '))
     if (!line) return
@@ -169,6 +181,7 @@ export async function followupSingleStream(
       answer += event.content
       onDelta(event.content, answer)
     }
+    if (event.type === 'done') finished = true
     if (event.type === 'error') throw new Error(event.message || '流式答疑失败')
   }
 
@@ -182,5 +195,7 @@ export async function followupSingleStream(
   }
   if (buffer.trim()) consumeFrame(buffer)
   if (!answer.trim()) throw new Error('流式答疑未返回内容')
+  // 没等到结束标记就断了，说明回答不完整，不能当成说完了
+  if (!finished) throw new Error('流式答疑中断')
   return { answer: answer.trim() }
 }

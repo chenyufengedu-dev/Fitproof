@@ -14,7 +14,7 @@ import OverviewCard from '@/components/single/OverviewCard'
 import ConfrontationCard from '@/components/single/ConfrontationCard'
 import SummaryCard from '@/components/single/SummaryCard'
 import ActionAdviceCard from '@/components/single/ActionAdviceCard'
-import FollowupCard from '@/components/single/FollowupCard'
+import FollowupCard, { useFollowup } from '@/components/single/FollowupCard'
 
 import {
   formatFrameTime,
@@ -48,6 +48,14 @@ type CardDescriptor =
   | { kind: 'actions' }
   | { kind: 'summary' }
   | { kind: 'followup' }
+
+const CARD_LABELS: Record<CardDescriptor['kind'], string> = {
+  profile: '视频档案',
+  overview: '说法全景',
+  summary: '避坑总结',
+  actions: '行动建议',
+  followup: 'AI 答疑',
+}
 
 export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }: SingleResultPageProps) {
   const initialStates = () => data.claims.map<VerifyState>(() => ({ status: 'pending' }))
@@ -106,6 +114,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
     { kind: 'followup' },
   ]
   const totalCards = cards.length
+  const followup = useFollowup({ data, topic, claims: data.claims, states: verifyStates })
   const behindCard = dragDir === 1 ? cards[cardIndex - 1] : cards[cardIndex + 1]
   const shareReady = verifyStates.some((state) => state.status === 'done' && state.result)
 
@@ -123,8 +132,8 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
         reference: data.reference,
         topic: topic || data.topic,
         keyframes: data.keyframes,
-        // Claim 是从视频转写中逐条抽取的，video_refs 是后端给出的原视频定位。
-        // 这里显式补成分享模块的数据边界，不从模型另造“原话”或时间戳。
+        // claim 是 AI 从视频里整理出的说法，不是逐字原话；分享图上必须标「AI 整理」。
+        // video_refs 是后端给出的原视频时间点。
         claims: data.claims.map((claim) => ({
           claim: claim.claim,
           source_quote: claim.claim,
@@ -134,7 +143,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
         })),
       }
       const payload = buildShareRequest(source, statesRef.current, singleActionsRef.current)
-      if (payload.claims.length === 0) throw new Error('没有带视频原文定位的已核验说法，暂时无法生成分享图。')
+      if (payload.claims.length === 0) throw new Error('没有带视频时间点的已核验说法，暂时无法生成分享图。')
       const posterData = buildPosterData(buildFallbackShareSummary(payload))
       const response = await fetch('/api/share-poster', {
         method: 'POST',
@@ -191,7 +200,8 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
     updateVerifyState(index, { status: 'loading', streamSteps: [] })
     const request = onVerifyClaim(claim, index, (step) => {
       const current = statesRef.current[index]
-      updateVerifyState(index, { ...current, status: 'loading', streamSteps: mergeTraceStep(current?.streamSteps || [], step) })
+      // 结论出来后仍会收到「溯源」步骤，只补进过程，不能把已显示的结论退回加载中
+      updateVerifyState(index, { ...current, status: current?.result ? 'done' : 'loading', streamSteps: mergeTraceStep(current?.streamSteps || [], step) })
     }, (result) => {
       // 结论先到、说法溯源后到：先亮结论，不必等溯源
       const current = statesRef.current[index]
@@ -203,7 +213,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
       return result
     }).catch((error) => {
       const current = statesRef.current[index]
-      updateVerifyState(index, { ...current, status: 'error' })
+      updateVerifyState(index, { ...current, status: 'error', error: error instanceof Error ? error.message : undefined })
       throw error
     }).finally(() => {
       runPromisesRef.current.delete(index)
@@ -219,6 +229,19 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
       if (diagnosticExitTimerRef.current !== null) window.clearTimeout(diagnosticExitTimerRef.current)
     }
   }, [])
+
+  // Esc 先关最上面的一层：大图 → 证据抽屉 → 诊断页
+  useEffect(() => {
+    if (!visualImage && !drawer && diagnosticIndex === null) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || shareOpen) return
+      if (visualImage) setVisualImage(null)
+      else if (drawer) setDrawer(null)
+      else closeDiagnostic()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   function retryClaim(index: number) {
     if (statesRef.current[index]?.status !== 'error') return
@@ -513,15 +536,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
   }
 
   function renderCard(card: CardDescriptor, displayIndex: number) {
-    const label = card.kind === 'profile'
-      ? '视频档案'
-      : card.kind === 'overview'
-        ? '说法全景'
-        : card.kind === 'actions'
-            ? '行动建议'
-            : card.kind === 'summary'
-              ? '避坑总结'
-              : 'AI 答疑'
+    const label = CARD_LABELS[card.kind]
     return (
       <CourtCardShell
         label={label}
@@ -534,7 +549,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
         {card.kind === 'overview' && <div ref={overviewScrollRef} className="h-full overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"><OverviewCard data={data} states={verifyStates} onOpenClaim={openClaimFromOverview} /></div>}
         {card.kind === 'actions' && <ActionAdviceCard actions={singleActions} claims={data.claims} states={verifyStates} loading={actionsLoading} requested={actionsRequested} error={actionsError} onGenerate={() => void generateActions()} onVerifyAll={verifyAllClaims} onEvidence={(evidence) => setDrawer({ evidence })} />}
         {card.kind === 'summary' && <SummaryCard claims={data.claims} states={verifyStates} actions={singleActions} actionsLoading={actionsLoading} shareReady={shareReady} shareBusy={shareStatus === 'generating'} onShare={openSharePoster} />}
-        {card.kind === 'followup' && <FollowupCard data={data} topic={topic} claims={data.claims} states={verifyStates} />}
+        {card.kind === 'followup' && <FollowupCard followup={followup} hasVerified={shareReady} />}
       </CourtCardShell>
     )
   }
@@ -579,7 +594,7 @@ export default function SingleResultPage({ data, topic, onBack, onVerifyClaim }:
           </div>
         </div>
 
-        <CardPager count={totalCards} activeIndex={cardIndex} labels={cards.map((card) => card.kind)} onSelect={setCardIndex} />
+        <CardPager count={totalCards} activeIndex={cardIndex} labels={cards.map((card) => CARD_LABELS[card.kind])} onSelect={setCardIndex} />
       </div>
 
 

@@ -20,7 +20,7 @@ test('profile reads one record set for every derived number', () => {
     /全部: viewRecords\.length/,
     /value: viewRecords\.length/,
     /\{viewRecords\.length === 0 \? \(/,
-    /viewRecords\s*\.filter\(\(record\) => record\.createdAt\.slice\(0, 10\) === dayCell\.date\)/s,
+    /viewRecords\s*\.filter\(\(record\) => dayKey\(record\.createdAt\) === dayCell\.date\)/s,
   ]) assert.match(source, derived)
 
   // 派生数字里不允许再直接读 records，否则又会分叉

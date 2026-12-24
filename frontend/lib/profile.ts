@@ -93,6 +93,8 @@ export type VerdictBucket = '不实' | '需留意' | '站得住脚'
  */
 export function bucketOf(record: HistoryRecord): VerdictBucket {
   if (isDebunked(record)) return '不实'
+  // 「证据不足」「需加条件」说的是还不能照做，风险再低也不能算站得住脚
+  if (/不足|条件|争议|存疑|无法/.test(record.result?.verdict || '')) return '需留意'
   if (/中/.test(record.result?.risk_level || '')) return '需留意'
   return '站得住脚'
 }
@@ -181,6 +183,12 @@ export function heatmap(records: HistoryRecord[], weeks = 18): HeatCell[][] {
     grid.push(column)
   }
   return grid
+}
+
+/** 本地日期。足迹按本地日计数，取某一天的记录也必须用它，不能截 ISO 字符串（那是 UTC 日期）。 */
+export function dayKey(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : toKey(date)
 }
 
 function toKey(date: Date): string {

@@ -107,7 +107,7 @@ export default function SummaryCard({ claims, states, actions, actionsLoading, s
         <div data-summary-completion className="mb-3 flex items-center justify-between gap-2 rounded-[10px] border border-[#BDE8E1] bg-[#F1FBF8] px-2.5 py-2 shadow-[0_2px_7px_rgba(11,110,99,0.035)]">
           <span className="flex min-w-0 items-center gap-1.5 text-[#0B6E63]">
             <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.75" /><path d="m8.2 12.05 2.4 2.4 5.2-5.25" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            <span className="t-micro truncate font-bold">{isReviewing ? '正在筛查高风险说法与纠偏建议' : '已完成高风险筛查与纠偏建议整理'}</span>
+            <span className="t-micro truncate font-bold">{isReviewing ? '只汇总已核验的说法' : '全部说法已核验'}</span>
           </span>
           <span className="t-micro shrink-0 text-right text-slate-600">{isReviewing ? `已核验 ${completedCount} / ${claims.length} 条` : `已核验 ${completedCount} 条说法 · 输出重点误导风险`}</span>
         </div>
@@ -132,7 +132,7 @@ export default function SummaryCard({ claims, states, actions, actionsLoading, s
             <p className="text-base font-bold text-[#0B6E63]">
               {completedCount === 0 ? '去说法全景选一条开始核验' : isReviewing ? '已核验部分暂未发现明显误导' : '这条视频整体较稳，未发现明显误导'}
             </p>
-            {isReviewing && <p className="mt-1.5 text-xs text-slate-600">其余说法仍在审理中</p>}
+            {isReviewing && <p className="mt-1.5 text-xs text-slate-600">其余说法尚未核验</p>}
           </div>
         )}
 
@@ -140,7 +140,9 @@ export default function SummaryCard({ claims, states, actions, actionsLoading, s
           <div className="mt-4 border-t border-[#D8F0EC] pt-3 text-center">
             <p className="text-[11px] font-semibold tracking-[0.12em] text-[#0B6E63]">求真结论</p>
             <p className="mt-1 text-[13px] font-bold text-slate-900">
-              共 {claims.length} 条说法，其中 {cautionary.length} 条需要谨慎判断
+              {completedCount === 0
+                ? `共 ${claims.length} 条说法，还没有核验`
+                : `已核验 ${completedCount} / ${claims.length} 条，其中 ${cautionary.length} 条需要谨慎判断`}
             </p>
           </div>
         )}

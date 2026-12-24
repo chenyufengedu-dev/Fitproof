@@ -12,6 +12,8 @@ interface InputPageProps {
   onAnalyzeUpload: (file: File, topic: string) => Promise<void>;
   onSingleSampleLoaded: (sample: SingleSampleData) => void;
   initialError?: string;
+  /** 上次提交的链接：失败或返回后还在，不用重新去抖音复制 */
+  initialLink?: string;
 }
 
 export default function InputPage({
@@ -20,8 +22,9 @@ export default function InputPage({
   onAnalyzeUpload,
   onSingleSampleLoaded,
   initialError,
+  initialLink = "",
 }: InputPageProps) {
-  const [singleLink, setSingleLink] = useState("");
+  const [singleLink, setSingleLink] = useState(initialLink);
   const [clipboardLink, setClipboardLink] = useState("");
   const [localVideo, setLocalVideo] = useState<File | null>(null);
   const [localVideoError, setLocalVideoError] = useState("");
@@ -110,9 +113,9 @@ export default function InputPage({
       setLocalVideoError("请选择视频文件");
       return;
     }
-    if (file.size > 500 * 1024 * 1024) {
+    if (file.size > 200 * 1024 * 1024) {
       setLocalVideo(null);
-      setLocalVideoError("视频文件请控制在 500MB 以内");
+      setLocalVideoError("视频文件请控制在 200MB 以内");
       return;
     }
     setLocalVideo(file);
@@ -138,7 +141,7 @@ export default function InputPage({
             <h1 className="sr-only">FitProof</h1>
             <FitProofBrandIntro onLayoutReady={handleBrandLayoutReady} onPhaseChange={setIntroPhase} />
             <ThinkingCatAnimation
-              className={`pointer-events-none absolute -top-1 left-[calc(100%+1.75rem)] h-[65px] w-14 transition-opacity duration-300 ease-out motion-reduce:transition-none sm:top-0 sm:h-[93px] sm:w-20 ${
+              className={`fitproof-input-cat pointer-events-none absolute -top-1 left-[calc(100%+1.75rem)] h-[65px] w-14 transition-opacity duration-300 ease-out motion-reduce:transition-none sm:top-0 sm:h-[93px] sm:w-20 ${
                 brandLayoutReady ? "opacity-90" : "opacity-0"
               } drop-shadow-[0_14px_22px_rgba(15,118,110,0.14)]`}
             />

@@ -643,3 +643,18 @@ body {
   /* animate-spin 有意保留：它是「正在处理」的唯一提示，
      停掉会让人以为界面卡死。WCAG 2.3.3 针对的是非必要动效。 */
 }
+
+/* 320px 级小屏：标语和标签放不进一行就换行；小猫放不下就不显示，免得只露半只 */
+@media (max-width: 345px) {
+  .fitproof-input-cat {
+    display: none;
+  }
+  .fitproof-input-tagline {
+    display: block;
+    margin-left: 0;
+  }
+  .fitproof-input-features {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}

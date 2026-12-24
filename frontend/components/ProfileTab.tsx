@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import VerifyResultCard from '@/components/VerifyResultCard'
 import FitProofCat from '@/components/FitProofCat'
 import { clearHistory, loadHistory, removeHistory, type HistoryRecord } from '@/lib/history'
@@ -9,6 +9,7 @@ import { createAnonymousClientId } from '@/lib/clientId.mjs'
 import StateBlock from '@/components/StateBlock'
 import {
   bucketOf,
+  dayKey,
   heatmap,
   LEVELS,
   levelOf,
@@ -178,9 +179,28 @@ interface ConfirmState {
 }
 
 /** 站内确认框。原生 window.confirm 长着浏览器的脸、样式不可控，出现在演示里很突兀。 */
+/** Esc 关闭；打开时焦点进入弹窗，关闭后回到原来的按钮。 */
+function useDialogKeyboard(onClose: () => void) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    ref.current?.focus()
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') closeRef.current() }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      previous?.focus?.()
+    }
+  }, [])
+  return ref
+}
+
 function ConfirmDialog({ state, onClose }: { state: ConfirmState; onClose: () => void }) {
+  const dialogRef = useDialogKeyboard(onClose)
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center px-8" role="dialog" aria-modal="true">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[60] flex items-center justify-center px-8 outline-none" role="dialog" aria-modal="true">
       <button type="button" aria-label="关闭" className="absolute inset-0 cursor-default bg-slate-900/35" onClick={onClose} />
       <div className="relative w-full max-w-[19rem] rounded-[18px] bg-white px-5 py-4 shadow-[0_12px_32px_rgba(11,45,40,0.22)]">
         <p className="text-[15px] font-extrabold tracking-tight text-slate-900">{state.title}</p>
@@ -208,8 +228,9 @@ function ConfirmDialog({ state, onClose }: { state: ConfirmState; onClose: () =>
 
 /** 通用信息弹窗（等级说明、某天的核验明细都用它），只有一个「知道了」出口。 */
 function InfoDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const dialogRef = useDialogKeyboard(onClose)
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center px-6" role="dialog" aria-modal="true">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[60] flex items-center justify-center px-6 outline-none" role="dialog" aria-modal="true">
       <button type="button" aria-label="关闭" className="absolute inset-0 cursor-default bg-slate-900/35" onClick={onClose} />
       <div className="relative flex max-h-[75vh] w-full max-w-[20rem] flex-col rounded-[18px] bg-white shadow-[0_12px_32px_rgba(11,45,40,0.22)]">
         <p className="shrink-0 px-5 pb-2 pt-4 text-[15px] font-extrabold tracking-tight text-slate-900">{title}</p>
@@ -337,7 +358,12 @@ export default function ProfileTab() {
     if (!detail) return
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = previous }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setDetailId(null) }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = previous
+      window.removeEventListener('keydown', onKey)
+    }
   }, [detail])
 
   // 每列取周一那天，月份和前一列不同就打标签 —— 让 13 周的格子有时间锚点。
@@ -733,14 +759,14 @@ export default function ProfileTab() {
 
         {/* 我的贡献只读取用户主动授权提交的真实待审记录；它不属于权威指南库。 */}
         <Card>
-          <CardTitle icon="share" title="我的贡献" extra={<span className="t-meta shrink-0 text-slate-600">专家复核</span>} />
+          <CardTitle icon="share" title="我的贡献" extra={<span className="t-meta shrink-0 text-slate-600">人工审核</span>} />
           {contributions.length === 0 ? (
-            <StateBlock className="mt-2" title="还没有贡献过" description="主动授权提交的核验，会在这里显示专家复核进度。" />
+            <StateBlock className="mt-2" title="还没有贡献过" description="主动授权提交的核验，会在这里显示审核进度。" />
           ) : (
             <div data-profile-contribution-list className="mt-2 space-y-2">
               {shownContributions.map((contribution) => {
                 const status = contribution.status === 'approved'
-                  ? { label: '已入库', className: 'bg-[#E6F7F4] text-[#20CDB6]' }
+                  ? { label: '已通过', className: 'bg-[#E6F7F4] text-[#20CDB6]' }
                   : contribution.status === 'rejected'
                     ? { label: '未通过', className: 'bg-slate-100 text-slate-600' }
                     : { label: '审核中', className: 'bg-slate-100 text-slate-600' }
@@ -777,7 +803,7 @@ export default function ProfileTab() {
             extra={<span className="flex shrink-0 items-center gap-1 text-[11px] text-slate-600">本机存储<Icon name="shield" className="h-3.5 w-3.5" /></span>}
           />
           <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
-            核验记录只保存在这台设备上，不会上传服务器，我们也不收集你关注了哪些健康话题。
+            核验历史只保存在这台设备上。核验和提问时，内容会发送到服务器并交给 AI 服务处理；你主动提交的贡献会保存在服务器。
           </p>
           <div className="mt-2.5 flex gap-2.5">
             <button
@@ -906,7 +932,7 @@ export default function ProfileTab() {
               </p>
               <ul className="space-y-1.5 pb-1">
                 {viewRecords
-                  .filter((record) => record.createdAt.slice(0, 10) === dayCell.date)
+                  .filter((record) => dayKey(record.createdAt) === dayCell.date)
                   .map((record) => {
                     const bucket = bucketOf(record)
                     return (

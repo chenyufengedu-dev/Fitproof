@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { loadHistory } from '@/lib/history'
+import { citedEvidence } from '@/lib/single'
 import StateBlock from '@/components/StateBlock'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || ''
@@ -178,9 +179,11 @@ export default function KnowledgeTab() {
   const [orgFilter, setOrgFilter] = useState('')
   const [topicFilter, setTopicFilter] = useState('')
   const [detail, setDetail] = useState<KnowledgeDoc | null>(null)
-  const [citedIds, setCitedIds] = useState<string[]>([])
+  const [citedDocs, setCitedDocs] = useState<string[][]>([])
   const [fullEntries, setFullEntries] = useState<string[] | null>(null)
   const [loadingEntries, setLoadingEntries] = useState(false)
+  const [entriesError, setEntriesError] = useState(false)
+  const openDocRef = useRef('')
   const [shownEntries, setShownEntries] = useState(50)
   const [showOrgSheet, setShowOrgSheet] = useState(false)
   const [showTopicSheet, setShowTopicSheet] = useState(false)
@@ -224,8 +227,7 @@ export default function KnowledgeTab() {
 
   // 用户自己核验时引用过的证据 ID，用来在详情里显示「你有 N 条核验引用了这份文献」
   useEffect(() => {
-    const ids = loadHistory().flatMap((record) => record.result?.cited_evidence_ids || [])
-    setCitedIds(ids)
+    setCitedDocs(loadHistory().map((record) => citedEvidence(record.result).map((item) => item.source_doc)))
   }, [])
 
   const visible = useMemo(() => {
@@ -239,31 +241,44 @@ export default function KnowledgeTab() {
     })
   }, [library, query, orgFilter, topicFilter])
 
-  /** 证据 ID 形如 E-中国居民膳食指南-001，用文献名前缀反查它支撑过用户几次核验。 */
+  /** 有几条核验引用过这份文献。按文献全名对，不能用名字前几个字猜（很多指南开头相同）。 */
   const detailCitedCount = useMemo(() => {
     if (!detail) return 0
-    const stem = detail.doc.slice(0, 8)
-    return citedIds.filter((id) => id.includes(stem)).length
-  }, [detail, citedIds])
+    return citedDocs.filter((docs) => docs.includes(detail.doc)).length
+  }, [detail, citedDocs])
+
+  useEffect(() => {
+    if (!detail) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setDetail(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [detail])
 
   /** 换一份文献就要丢掉上一份的全量结论，否则会串台。 */
   function openDetail(item: KnowledgeDoc) {
+    openDocRef.current = item.doc
     setDetail(item)
     setFullEntries(null)
+    setEntriesError(false)
+    setLoadingEntries(false)
     setShownEntries(50)
   }
 
   async function loadAllEntries() {
     if (!detail) return
+    const doc = detail.doc
     setLoadingEntries(true)
+    setEntriesError(false)
     try {
-      const response = await fetch(`${API_BASE_URL}/api/knowledge/entries?doc=${encodeURIComponent(detail.doc)}`)
+      const response = await fetch(`${API_BASE_URL}/api/knowledge/entries?doc=${encodeURIComponent(doc)}`)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const data = await response.json()
-      setFullEntries(Array.isArray(data.entries) ? data.entries : [])
+      if (!Array.isArray(data.entries)) throw new Error('返回格式不对')
+      if (openDocRef.current === doc) setFullEntries(data.entries)
     } catch {
-      setFullEntries([])
+      if (openDocRef.current === doc) setEntriesError(true)
     } finally {
-      setLoadingEntries(false)
+      if (openDocRef.current === doc) setLoadingEntries(false)
     }
   }
 
@@ -300,7 +315,7 @@ export default function KnowledgeTab() {
         {/* 页面标题栏 */}
         <header className="px-1">
           <h1 data-knowledge-title className="text-[17px] font-extrabold leading-tight tracking-tight text-[#0B6E63]">知识库</h1>
-          <p className="mt-0.5 text-[11px] leading-tight text-slate-600">基于权威文献，给出可靠、可溯源的健康依据</p>
+          <p className="mt-0.5 text-[11px] leading-tight text-slate-600">核验时对照的文献，都可以去官方页面查看原文</p>
         </header>
 
         {/* 说法卡：左列固定给图标，右列所有内容左边界对齐 */}
@@ -314,10 +329,10 @@ export default function KnowledgeTab() {
           {/* 右列：标题、正文、机构胶囊、统计全部同一左边界，不越界到图标那一列 */}
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-extrabold leading-snug tracking-tight text-slate-900">
-              FitProof 的判定，只基于权威文献
+              FitProof 优先对照权威文献
             </h2>
             <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
-              全部由人工收录、逐条拆解，不由 FitProof 自行推导。
+              文献由团队收录，结论由 AI 从原文中提取概括。查不到依据时，会标明是 AI 常识判断。
             </p>
 
             {/* 机构胶囊：固定 3+3 两行。交给 flex-wrap 自动折行会排成 2+4 之类的
@@ -343,7 +358,7 @@ export default function KnowledgeTab() {
             </p>
             {contributionStats && (
               <p className="t-meta mt-1 text-slate-600">
-              其中 <span data-approved-contribution-count className="t-body !font-black text-[#0B6E63]">{contributionStats.approved}</span> 条来自用户贡献并经专家复核{contributionStats.approved === 0 ? ' · 机制已就绪，等待第一条' : ''}
+              其中 <span data-approved-contribution-count className="t-body !font-black text-[#0B6E63]">{contributionStats.approved}</span> 条用户贡献已通过审核{contributionStats.approved === 0 ? ' · 机制已就绪，等待第一条' : ''}
               </p>
             )}
           </div>
@@ -655,11 +670,11 @@ export default function KnowledgeTab() {
               const visibleList = list.slice(0, shownEntries)
               return (
                 <section className="mt-3 rounded-[16px] border border-[#EDF3F2] bg-white px-3.5 py-3">
-                  <h3 className="text-[12px] font-extrabold tracking-tight text-slate-900">原文结论摘录</h3>
+                  <h3 className="text-[12px] font-extrabold tracking-tight text-slate-900">AI 提取的结论</h3>
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
                     {fullEntries
-                      ? `本库从这份文献拆出的全部 ${list.length} 条依据，逐字摘自原文，不是 FitProof 的判断。`
-                      : `以下 ${detail.previews.length} 条摘自这份文献拆出的 ${detail.entry_count} 条依据，逐字摘自原文，不是 FitProof 的判断。`}
+                      ? `从这份文献提取的全部 ${list.length} 条结论。表述经过概括，请以官方原文为准。`
+                      : `共提取 ${detail.entry_count} 条结论，先显示 ${detail.previews.length} 条。表述经过概括，请以官方原文为准。`}
                   </p>
                   <ul className="mt-2.5 space-y-1.5">
                     {visibleList.map((text, index) => (
@@ -683,6 +698,7 @@ export default function KnowledgeTab() {
                     </button>
                   )}
 
+                  {entriesError && <p role="alert" className="mt-2.5 text-center text-[12px] text-red-600">没能载入全部结论，请重试</p>}
                   {!fullEntries && detail.entry_count > detail.previews.length && (
                     <button
                       type="button"

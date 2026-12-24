@@ -51,7 +51,7 @@ export default function ConfrontationCard({ claim, state, keyframes, onRetry, on
         </div>
       </section>
 
-      {state.status === 'error' ? <section className="mt-5 rounded-[10px] border border-slate-200 bg-white px-4 py-3"><p className="t-label text-slate-700">核验失败</p><button type="button" onClick={onRetry} className="t-label mt-3 rounded-[6px] border border-slate-300 px-3 py-2 text-slate-700">重新核验这一条</button></section> : null}
+      {state.status === 'error' ? <section className="mt-5 rounded-[10px] border border-slate-200 bg-white px-4 py-3"><p className="t-label text-slate-700">核验失败</p>{state.error ? <p className="t-meta mt-1 text-slate-600">{state.error}</p> : null}<button type="button" onClick={onRetry} className="t-label mt-3 rounded-[6px] border border-slate-300 px-3 py-2 text-slate-700">重新核验这一条</button></section> : null}
       {state.status !== 'error' ? <ReasoningTrace summary={showConclusion ? traceSummary : state.streamSteps?.length ? '正在核验 · 实时工作过程' : state.status === 'pending' ? '等待开始' : '准备核验…'} steps={traceSteps} completed={showConclusion} forceExpanded={!showConclusion} footer={showConclusion && downgraded ? <p className="mt-2 whitespace-nowrap border-t border-dashed border-[#E8C894] pt-2 text-[11px] leading-tight text-[#B56A12]">未命中权威数据库：以下为 AI 辅助归纳，非权威依据。</p> : null} /> : null}
       {showConclusion && result ? <AuthorityDiagnosisCard result={result} citations={citations} origin={result.claim_origin || undefined} onOpenEvidence={onEvidence} animate={animate} /> : null}
     </div>

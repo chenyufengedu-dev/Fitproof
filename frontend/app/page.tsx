@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { Claim, PageState, SingleAnalyzeRejectedResponse, SingleAnalyzeResponse, SingleSampleData, VerifyResult } from '@/types'
 import InputPage from '@/components/InputPage'
 import ContentRejectionModal from '@/components/ContentRejectionModal'
@@ -28,8 +28,18 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<TabId>('verify')
   // 加载进度起点：由永不卸载的 Home 持有，切 Tab 再回来进度条能续算而非归零
   const [loadingStartedAt, setLoadingStartedAt] = useState<number>(0)
+  const [lastLink, setLastLink] = useState('')
+  // 每次分析一个编号；取消或重新开始后，旧请求的结果晚到也不会顶掉当前页面
+  const analysisRunRef = useRef(0)
+
+  function cancelAnalysis() {
+    analysisRunRef.current += 1
+    setPageState('input')
+  }
 
   async function handleAnalyzeSingle(link: string, topicName: string) {
+    const run = ++analysisRunRef.current
+    setLastLink(link)
     setInputError('')
     setRejection(null)
     setTopic(topicName)
@@ -39,6 +49,7 @@ export default function Home() {
     setPageState('loading')
     try {
       const data = await analyzeSingle(link, topicName)
+      if (run !== analysisRunRef.current) return
       if (data.status === 'rejected') {
         setRejection(data)
         setPageState('input')
@@ -48,15 +59,17 @@ export default function Home() {
       setTopic(data.topic || topicName)
       setPageState('singleClaims')
     } catch (e) {
+      if (run !== analysisRunRef.current) return
       const msg = e instanceof Error ? e.message : '单视频分析失败，请稍后重试'
       setInputError(msg.includes('不是具体的抖音视频链接')
         ? msg
-        : `${msg}。若链接反复失败，可点下方「从相册选择视频」上传本地文件分析。`)
+        : `${msg}。若链接反复失败，可用「从手机相册选择视频」上传本地文件分析。`)
       setPageState('input')
     }
   }
 
   async function handleAnalyzeUpload(file: File, topicName: string) {
+    const run = ++analysisRunRef.current
     setInputError('')
     setRejection(null)
     setTopic(topicName)
@@ -66,6 +79,7 @@ export default function Home() {
     setPageState('loading')
     try {
       const data = await analyzeSingleUpload(file, topicName)
+      if (run !== analysisRunRef.current) return
       if (data.status === 'rejected') {
         setRejection(data)
         setPageState('input')
@@ -75,6 +89,7 @@ export default function Home() {
       setTopic(data.topic || topicName)
       setPageState('singleClaims')
     } catch (e) {
+      if (run !== analysisRunRef.current) return
       const msg = e instanceof Error ? e.message : '本地视频分析失败，请稍后重试'
       setInputError(msg)
       setPageState('input')
@@ -128,19 +143,22 @@ export default function Home() {
   }
 
   function renderVerifyContent(): ReactNode {
-    if (pageState === 'loading') return <LoadingPage topic={topic} mode="single" startedAt={loadingStartedAt} />
+    if (pageState === 'loading') return <LoadingPage topic={topic} mode="single" startedAt={loadingStartedAt} onCancel={cancelAnalysis} />
     if (pageState === 'singleClaims' && singleData) {
       return <SingleResultPage data={singleData} topic={topic} onBack={() => setPageState('input')} onVerifyClaim={handleVerifySingleClaim} />
     }
-    return <InputPage apiBaseUrl={API_BASE_URL} onAnalyzeSingle={handleAnalyzeSingle} onAnalyzeUpload={handleAnalyzeUpload} onSingleSampleLoaded={handleSingleSampleLoaded} initialError={inputError} />
+    return <InputPage apiBaseUrl={API_BASE_URL} onAnalyzeSingle={handleAnalyzeSingle} onAnalyzeUpload={handleAnalyzeUpload} onSingleSampleLoaded={handleSingleSampleLoaded} initialError={inputError} initialLink={lastLink} />
   }
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-white">
       <div className="pb-[var(--bottom-app-inset)]">
-        {activeTab === 'verify' ? renderVerifyContent()
-          : activeTab === 'knowledge' ? <KnowledgeTab />
-          : <ProfileTab />}
+        {/* 结果页切走时只隐藏不卸载：卸载会丢掉已核验的结论和答疑记录，回来还得重新点一遍 */}
+        {(activeTab === 'verify' || pageState === 'singleClaims') && (
+          <div hidden={activeTab !== 'verify'}>{renderVerifyContent()}</div>
+        )}
+        {activeTab === 'knowledge' && <KnowledgeTab />}
+        {activeTab === 'profile' && <ProfileTab />}
       </div>
       <BottomNav activeTab={activeTab} onChange={setActiveTab} />
       {rejection && <ContentRejectionModal result={rejection} onClose={() => setRejection(null)} />}

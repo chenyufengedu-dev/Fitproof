@@ -8,6 +8,7 @@ interface LoadingPageProps {
   mode?: 'single' | 'dual'
   /** 分析起始时间戳（由父组件持有，切 Tab 重挂载后进度可续算）。0/缺省时退回本地起点。 */
   startedAt?: number
+  onCancel?: () => void
 }
 
 // 由「已过去的毫秒」推算假进度：与旧的 +4/560ms→56、+2/560ms→88 曲线等价。
@@ -18,8 +19,8 @@ function computeProgress(elapsedMs: number) {
   return Math.min(88, Math.max(18, Math.round(p)))
 }
 
-const STEPS = ['读取视频文字稿与时间点', '抽取争议说法与核心论据', '对照运动医学证据来源', '计算风险边界', '生成 FitProof 核验报告']
-const STEP_SHORT_NAMES = ['提取说法', '交叉验证', '验证证据', '风险判断', '生成报告']
+const STEPS = ['获取视频内容', '转写视频口播', '查看画面文字', '拆出健康说法', '整理说法清单']
+const STEP_SHORT_NAMES = ['获取视频', '转写口播', '查看画面', '拆出说法', '整理清单']
 
 const KNOWLEDGE_CARDS = [
   {
@@ -48,7 +49,7 @@ const KNOWLEDGE_CARDS = [
   },
 ]
 
-export default function LoadingPage({ topic, mode = 'dual', startedAt }: LoadingPageProps) {
+export default function LoadingPage({ topic, mode = 'dual', startedAt, onCancel }: LoadingPageProps) {
   // startedAt 为 0/缺省时退回「本次挂载时刻」，行为与旧版一致
   const startRef = useRef<number>(startedAt && startedAt > 0 ? startedAt : Date.now())
   if (startedAt && startedAt > 0) startRef.current = startedAt
@@ -153,11 +154,12 @@ export default function LoadingPage({ topic, mode = 'dual', startedAt }: Loading
           <span className="inline-flex items-center gap-2 rounded-full bg-[#EAF8F5] px-3.5 py-1.5 text-[13px] font-bold text-[#0B6E63]">
             <span className="fitproof-status-breathe h-2.5 w-2.5 rounded-full bg-[#15BDAE]" />分析中
           </span>
+          {onCancel && <button type="button" onClick={onCancel} className="order-first min-h-8 rounded-full px-2 text-[13px] font-semibold text-slate-600">取消</button>}
         </header>
 
         <section className="mt-3 shrink-0 text-center">
           <h1 className="text-[clamp(22px,6.5vw,28px)] font-black tracking-[-0.04em] text-[#163848]">{headline}</h1>
-          <p className="mt-1.5 text-[13px] font-medium text-[#60768B]">正在等待本次核验的真实结果</p>
+          <p className="mt-1.5 text-[13px] font-medium text-[#60768B]">通常需要一两分钟，进度为估算</p>
         </section>
 
         <section className="relative mt-3 h-[132px] shrink-0 overflow-hidden" aria-label="FitProof 小猫正在沿分析路径奔跑">

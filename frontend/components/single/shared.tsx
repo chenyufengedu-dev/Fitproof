@@ -20,6 +20,8 @@ export interface VerifyState {
   status: VerifyStatus
   result?: VerifyResult
   streamSteps?: ReasoningStep[]
+  /** 失败原因（如「请求太频繁了」），直接给用户看 */
+  error?: string
 }
 
 export function isInteractiveTarget(target: EventTarget | null) {

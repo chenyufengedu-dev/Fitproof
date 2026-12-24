@@ -1,8 +1,13 @@
 import type { ShareSummary, ShareSummaryRequest } from './types'
 
-const safeText = (value: string, limit: number, overflow: string) => {
+// 放不下时优先在句号处收尾，并用省略号标明没写完。
+// 不能换成「请查看完整报告」：图上的二维码只到网站首页，扫码看不到这份报告。
+const safeText = (value: string, limit: number) => {
   const text = (value || '').replace(/\s+/g, ' ').trim()
-  return text.length <= limit ? text : overflow
+  if (text.length <= limit) return text
+  const head = text.slice(0, limit - 1)
+  const sentenceEnd = Math.max(...['。', '；', '！', '？'].map((mark) => head.lastIndexOf(mark)))
+  return `${sentenceEnd >= limit / 2 ? head.slice(0, sentenceEnd + 1) : head}…`
 }
 
 const priority = (claim: ShareSummaryRequest['claims'][number]) => {
@@ -24,8 +29,8 @@ export function buildFallbackShareSummary(payload: ShareSummaryRequest): ShareSu
     if (seenDocuments.has(key)) return []
     seenDocuments.add(key)
     return [{
-      organization: safeText(evidence.organization, 30, '来源机构请查看完整报告'),
-      document_title: safeText(evidence.document_title, 44, '资料名称请查看完整报告'),
+      organization: safeText(evidence.organization, 30),
+      document_title: safeText(evidence.document_title, 44),
       year: evidence.year,
     }]
   }).slice(0, 2)
@@ -41,11 +46,11 @@ export function buildFallbackShareSummary(payload: ShareSummaryRequest): ShareSu
     : ''
 
   return {
-    headline: safeText(`${payload.topic || '健康说法核验'}，重点结论`, 24, '健康说法核验，重点结论'),
+    headline: safeText(`${payload.topic || '健康说法核验'}，重点结论`, 24),
     claim_count: payload.claims.length,
     video: {
-      author: safeText(payload.video.author, 24, '作者请查看完整报告'),
-      title: safeText(payload.video.title, 48, '视频标题请查看完整报告'),
+      author: safeText(payload.video.author, 24),
+      title: safeText(payload.video.title, 48),
       cover_image: payload.video.cover_image,
     },
     featured_claims: selected.map((claim) => ({
@@ -55,15 +60,15 @@ export function buildFallbackShareSummary(payload: ShareSummaryRequest): ShareSu
       verdict: claim.verdict,
       risk_level: claim.risk_level,
       evidence_strength: claim.evidence_strength,
-      correction: safeText(claim.correction, 100, '纠正结论含较多限定条件，请查看完整报告原文。'),
+      correction: safeText(claim.correction, 100),
     })),
-    action_tip: safeText(actionSource, 100, '行动建议内容较长，请查看完整报告原文。'),
-    action_condition: firstAction ? safeText(firstAction.condition, 50, '适用情境请查看完整报告') : '',
-    action_caution: firstAction ? safeText(firstAction.caution || '', 80, '注意事项请查看完整报告') : '',
+    action_tip: safeText(actionSource, 100),
+    action_condition: firstAction ? safeText(firstAction.condition, 50) : '',
+    action_caution: firstAction ? safeText(firstAction.caution || '', 80) : '',
     actions: firstAction ? firstAction.steps.slice(0, 3).map((step) => ({
       icon: step.icon || 'general',
-      title: safeText(step.title, 24, '具体步骤请查看完整报告'),
-      desc: safeText(step.note || '', 42, '步骤说明请查看完整报告'),
+      title: safeText(step.title, 24),
+      desc: safeText(step.note || '', 42),
     })) : [],
     references,
     used_fallback: true,

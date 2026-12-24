@@ -37,6 +37,8 @@ export interface EvidenceEntry {
   page?: string
   score?: number
   evidence_tier?: '结论' | '全文' | '无' | string
+  /** authority=指南/官方机构，research=期刊研究，popular=科普资料。旧记录可能没有。 */
+  source_level?: 'authority' | 'research' | 'popular' | string
 }
 
 export interface TraceStep {

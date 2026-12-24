@@ -29,6 +29,10 @@ export function evidenceTraceLabel(result: VerifyResult | null) {
     return `可信度中 · 来自《${doc}》原文段落`
   }
 
+  if (support.every((item) => item.source_level && item.source_level !== 'authority')) {
+    return `仅供参考 · 来自《${doc}》，属于${first.strength || '非指南资料'}`
+  }
+
   const strength = first.strength || '指南推荐'
   return `可信度高 · 依据《${doc}》${strength}`
 }
