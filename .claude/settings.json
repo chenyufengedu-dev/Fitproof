@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/*.env)",
+      "Read(**/key.txt)",
+      "Edit(/backend/data/**)",
+      "Bash(rm *backend/data*)",
+      "Bash(rm *contributions.db*)",
+      "Bash(git reset *--hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout * -- *)",
+      "Bash(git checkout .)",
+      "Bash(git checkout -f*)",
+      "Bash(git restore *)",
+      "Bash(git switch *--discard-changes*)",
+      "Bash(git clean *)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(git worktree remove *--force*)",
+      "Bash(git worktree remove -f*)",
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push *--no-verify*)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit -n *)",
+      "Bash(gh pr merge*)"
+    ],
+    "ask": [
+      "Edit(/.githooks/**)",
+      "Edit(/.github/workflows/**)",
+      "Edit(/scripts/check.sh)",
+      "Edit(/.claude/settings.json)"
+    ]
+  }
+}

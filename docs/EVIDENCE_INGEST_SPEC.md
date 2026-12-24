@@ -16,10 +16,10 @@
 
 1. 装依赖（首次）：`pip install openai pymupdf rapidocr-onnxruntime python-dotenv`
 2. 申请密钥：去 https://platform.deepseek.com 注册 → 充值（拆条很便宜，几十元够拆很多本）→ 创建 API Key。
-3. **填密钥（最简单）**：用记事本打开 `ingest_evidence.py`，在文件顶部找到 `API_KEY = ""`，把密钥填进引号里，例如 `API_KEY = "sk-1234..."`，保存。就这一步。
+3. **填密钥**：把 `backend/.env.example` 复制一份，改名为 `.env`，用记事本打开，在 `DEEPSEEK_API_KEY=` 后面粘贴密钥，保存。就这一步。
 
-> 多人分工时：谁的电脑跑拆条，谁就在自己那份脚本顶部填自己的密钥。只负责收集 PDF、不跑脚本的人不需要密钥。
-> 填了密钥的脚本别提交到 git（各自本地用即可），避免密钥外泄。
+> 多人分工时：谁的电脑跑拆条，谁就在自己电脑的 `backend/.env` 里填自己的密钥。只负责收集 PDF、不跑脚本的人不需要密钥。
+> 密钥只放 `.env`（不会上传 git），不要写进脚本：代码仓库是公开的，推上去就等于泄露。
 
 ## 1. 工具与方法
 

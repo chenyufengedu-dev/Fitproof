@@ -27,12 +27,6 @@ from openai import OpenAI
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-# ============================================================
-#  在下面引号中间填入你的 DeepSeek API 密钥，然后保存本文件即可。
-#  （去 https://platform.deepseek.com 注册→充值→创建 API Key）
-API_KEY = ""      # 例如： API_KEY = "sk-1234567890abcdef"
-# ============================================================
-
 BASE = os.path.dirname(os.path.abspath(__file__))
 
 # 读 .env（若脚本同目录下有 .env 就加载；没装 python-dotenv 或没有 .env 也不报错，可用其它方式给密钥）
@@ -66,16 +60,16 @@ _api_key = ""
 
 
 def resolve_api_key(cli_key: str = "") -> str:
-    """密钥来源优先级：命令行 --api-key > 文件顶部 API_KEY > 环境变量/.env > 同目录 key.txt。
-    最简单的方式：直接在本文件顶部的 API_KEY = "" 里填。脚本可脱离项目独立运行。"""
-    key = (cli_key or API_KEY or os.getenv("DEEPSEEK_API_KEY", "")).strip()
+    """密钥来源优先级：命令行 --api-key > 环境变量/.env > 同目录 key.txt。
+    密钥不写进本文件：代码仓库是公开的。脚本可脱离项目独立运行。"""
+    key = (cli_key or os.getenv("DEEPSEEK_API_KEY", "")).strip()
     if not key:
         kt = os.path.join(BASE, "key.txt")
         if os.path.exists(kt):
             key = open(kt, encoding="utf-8").read().strip()
     if not key:
         raise SystemExit(
-            "缺少 DeepSeek API 密钥。最简单：打开本脚本，在顶部 API_KEY = \"\" 的引号里填入密钥后保存。\n"
+            "缺少 DeepSeek API 密钥。在脚本同目录的 .env 里填 DEEPSEEK_API_KEY=你的密钥（没有 .env 就复制 .env.example）。\n"
             "（申请：https://platform.deepseek.com）"
         )
     return key

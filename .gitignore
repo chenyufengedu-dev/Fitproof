@@ -1,6 +1,7 @@
 # ===== 密钥：绝对不能上传 =====
 **/.env
 **/.env.local
+key.txt
 backend/.env
 backend/data/contributions.db
 frontend/.env.local
@@ -31,8 +32,9 @@ backend/test_frame.jpg
 .DS_Store
 Thumbs.db
 
-# ===== 本地工具配置（各人机器不同，不共享）=====
-.claude/
+# ===== 本地工具配置（各人机器不同，不共享；settings.json 是项目护栏，要共享）=====
+.claude/*
+!.claude/settings.json
 .worktrees/
 
 # 浏览器预览工具的临时 profile

@@ -29,7 +29,17 @@ cd backend && python -m uvicorn main:app --reload --port 8000
 python -m unittest discover backend -p "test_*.py"
 ```
 
+全量检查（前后端测试 + 正式构建，约 20 秒，不影响正在运行的开发服务）：`bash scripts/check.sh`
+
 前端连本地后端需要在 `frontend/.env.local` 设 `NEXT_PUBLIC_API_URL=http://localhost:8000`；不设时只有「用样例数据」可用。
+
+## 护栏
+
+- 提交前自动查密钥，推送前自动跑全量检查，GitHub 对每个 PR 再跑一遍。没通过就修好再来，不用 `--no-verify` 跳过；确定是误报时问负责人。
+- 新电脑在 `frontend/` 装依赖时会自动启用钩子，也可以手动执行 `git config core.hooksPath .githooks`。
+- 改 `.githooks/`、`.github/workflows/`、`scripts/check.sh`、`.claude/settings.json` 之前，先征得负责人同意。
+- 改动走 PR，由负责人在网页上合并。合并前先确认 GitHub 的 `check` 已通过。
+- 代码仓库是公开的：密钥只放 `backend/.env`，不写进代码和文档。
 
 ## 视觉约束
 
