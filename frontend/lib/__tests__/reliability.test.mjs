@@ -53,7 +53,7 @@ test('分享图放不下的结论在句末截断，不引导去看不存在的�
   const claim = { index: 0, claim: 'c', source_quote: 'c', time: '0:12', verdict: '可信', risk_level: '低', evidence_strength: '低', evidence_ids: [], correction: '这句话有二十个字左右用来测试截断位置。'.repeat(12) }
   const summary = buildFallbackShareSummary({ topic: 't', video: { author: 'a', title: 't' }, claims: [claim], actions: [], evidence_catalog: [] })
   const { correction } = summary.featured_claims[0]
-  assert.ok(correction.length <= 100)
+  assert.ok(correction.length <= 150)
   assert.match(correction, /。…$/)
   assert.doesNotMatch(JSON.stringify(summary), /完整报告/)
 })

@@ -12,7 +12,7 @@ function renderMobileV969x16Template(data) {
     .replace('</head>', `  ${OVERRIDE_STYLESHEET}\n</head>`)
     .replace(/<div class="qr">[\s\S]*?<\/div>/, REPORT_QR)
     // 二维码固定指向网站首页，扫码看不到这份报告，不能写成「查看完整报告」
-    .replace('<strong>查看完整核验 →</strong>', '<strong>核验你看到的健康说法 →</strong>')
+    .replace('<strong>查看完整核验 →</strong>', '<strong>核验你看到的健康说法 →<small>内容由 AI 生成，不构成医疗建议</small></strong>')
     .replace('扫码查看<br>完整报告', '扫码打开<br>FitProof')
     .replaceAll('<img class="action-arrow" src="assets/arrowhead.svg" alt="" />', '')
     .replace('<div class="section-heading"><h2>重点核验</h2></div>', '<div class="section-heading"><h2>视频解析出的重点说法</h2><span>AI 整理 · 标注视频时间</span></div>')

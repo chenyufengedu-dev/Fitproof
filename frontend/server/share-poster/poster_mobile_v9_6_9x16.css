@@ -254,7 +254,7 @@
   background: transparent !important;
 }
 .evidence-row { font-size: 17px !important; line-height: 1.55 !important; }
-.evidence-row b { font-size: 18px !important; }
+.evidence-row b { flex: none; white-space: nowrap; font-size: 18px !important; }
 .evidence-row > span:last-child {
   min-width: 0;
   overflow: hidden;
@@ -268,6 +268,7 @@
   padding: 12px 44px !important;
 }
 .poster > footer > strong { font-size: 22px; }
+.poster > footer small { display: block; margin-top: 8px; font-size: 18px; font-weight: 500; }
 .footer-qr { gap: 16px; }
 .footer-qr > span { font-size: 17px; line-height: 1.35; }
 .qr-image {

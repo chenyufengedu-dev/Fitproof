@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
 import renderer from '../../server/share-poster/render_mobile_v9_4_compact.js'
+import finalRenderer from '../../server/share-poster/render_mobile_v9_6_9x16.js'
 
 const { safeCover, renderMobileV94CompactTemplate } = renderer
 
@@ -28,4 +29,11 @@ test('不知道时长时不画角标', () => {
   })
   assert.doesNotMatch(renderMobileV94CompactTemplate(data('—')), /<span>—<\/span><\/div>/)
   assert.match(renderMobileV94CompactTemplate(data('1:20')), /<span>1:20<\/span>/)
+})
+
+test('分享图标明内容由 AI 生成', () => {
+  const html = finalRenderer.renderMobileV969x16Template({
+    video: { title: 't', author: 'a' }, coreConclusion: { text: 'c' }, claims: [{ time: '0:10', quote: 'q', conclusion: 'c', status: '可信', riskLevel: '低' }], actions: [], references: [],
+  })
+  assert.match(html, /<footer>[\s\S]*内容由 AI 生成/)
 })

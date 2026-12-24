@@ -68,6 +68,43 @@ class CancelTests(unittest.TestCase):
             main._cancel_flag.reset(token)
 
 
+class RepeatAnalysisTests(unittest.TestCase):
+    """同一条视频重复分析不重复付费；不完整的结果不能被记住。"""
+
+    def setUp(self):
+        main.ANALYSIS_CACHE.clear()
+        self.addCleanup(main.ANALYSIS_CACHE.clear)
+        app = FastAPI()  # 只要接口，不要限流
+        app.include_router(main.app.router)
+        self.client = TestClient(app)
+
+    def post(self, links, video=None, result=None):
+        video = video or {"visual_missing": False}
+        result = result or {"status": "accepted", "claims": [{"claim": "喝绿茶能减肥"}]}
+        short = {"https://v.douyin.com/abc123/": VIDEO_LINK + "/?from=share"}
+        with patch.object(main, "resolve_url", side_effect=lambda link: short.get(link, link)), \
+                patch.object(main, "extract_one_video", side_effect=lambda *a: time.sleep(0.05) or dict(video)) as extract, \
+                patch.object(main, "finish_single_analysis", side_effect=lambda *a: dict(result)), patch("builtins.print"):
+            with ThreadPoolExecutor(len(links)) as pool:
+                replies = list(pool.map(lambda link: self.client.post("/api/analyze_single", json={"link": link}), links))
+        return replies, extract.call_count
+
+    def test_same_video_is_analyzed_once_whatever_the_link_looks_like(self):
+        replies, count = self.post([VIDEO_LINK, "看看这个 https://v.douyin.com/abc123/ 复制打开抖音", VIDEO_LINK])
+        self.assertEqual([r.status_code for r in replies], [200] * 3)
+        self.assertEqual(count, 1)
+        self.assertEqual(replies[0].json(), replies[1].json())
+
+    def test_different_videos_do_not_share_results(self):
+        _, count = self.post([VIDEO_LINK, VIDEO_LINK[:-1] + "1"])
+        self.assertEqual(count, 2)
+
+    def test_rejected_or_incomplete_results_can_be_retried(self):
+        for video, result in (({"visual_missing": True}, None), (None, {"status": "rejected"})):
+            with self.subTest(video=video, result=result):
+                self.assertEqual(self.post([VIDEO_LINK] * 2, video, result)[1], 2)
+
+
 class SameClaimTests(unittest.TestCase):
     def setUp(self):
         main.VERIFY_CACHE.clear()

@@ -57,7 +57,7 @@ export default function CourtCardShell({ label, index, subtitle, subtitleLeading
             <path d="M10 2.5 4 5v4.5c0 3.6 2.5 6.9 6 8 3.5-1.1 6-4.4 6-8V5l-6-2.5Z" strokeLinejoin="round" />
             <path d="m7.3 10 1.8 1.8 3.8-3.8" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
           </svg>
-          <span>不构成医疗诊断或个体化治疗建议</span>
+          <span>AI 生成，不构成医疗诊断或个体化治疗建议</span>
         </p>
       </div>
     </div>
