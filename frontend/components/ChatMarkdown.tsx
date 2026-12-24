@@ -15,8 +15,9 @@ function Paragraph({ children }: ComponentPropsWithoutRef<'p'>) {
 
 /** Safely renders the small Markdown subset used by AI answer messages. */
 export default function ChatMarkdown({ content, className = '', stripCitations = false }: ChatMarkdownProps) {
+  // 只合并多余的空格，不能动换行：Markdown 靠空行分段，吃掉后列表会粘进上一段
   const displayContent = stripCitations
-    ? content.replace(/(^|\s)\[\d+\](?=\s|$|[，。；、,.!！?？])/g, '$1').replace(/\s{2,}/g, ' ').trim()
+    ? content.replace(/(^|\s)\[\d+\](?=\s|$|[，。；、,.!！?？])/g, '$1').replace(/[^\S\n]{2,}/g, ' ').trim()
     : content
 
   return (

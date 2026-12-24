@@ -35,7 +35,7 @@
 
 .hero {
   min-height: 250px !important;
-  flex: 0 0 250px;
+  flex: 0 0 auto; /* 随文字长高，固定高度会把最后一行切掉一半 */
   display: flex;
   flex-direction: column;
   justify-content: center;

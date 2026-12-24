@@ -45,7 +45,7 @@ export default function ReasoningTrace({ summary, steps, forceExpanded = false, 
             <path d="M6.5 3.5h8.2l3 3v14H6.5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 6.5 3.5Z" strokeLinejoin="round" />
             <path d="M14.7 3.7v3h2.8M8.5 11h6.8M8.5 14.5h6.8" strokeLinecap="round" />
           </svg>
-          <span className="t-label text-slate-700">核验过程</span>
+          <span className="t-label shrink-0 whitespace-nowrap text-slate-700">核验过程</span>
         </span>
         <span className="flex min-w-0 items-center gap-2">
           {!completed ? <span className="-translate-y-0.5 inline-flex h-3 shrink-0 items-end gap-1" aria-label="核验处理中">

@@ -100,7 +100,7 @@ export default function AuthorityDiagnosisCard({ result, citations, origin, onOp
         <div className="min-w-0 flex-1">
           <p className="t-label font-semibold text-[#526171]">核验结论</p>
           <p data-diagnosis-verdict className="font-report t-verdict relative mt-1 font-bold leading-snug tracking-[0.01em]" aria-label={verdictComplete ? undefined : displayVerdict} style={{ color: riskColor }}>{verdictComplete ? displayVerdict : <><span aria-hidden="true" style={{ visibility: 'hidden' }}>{displayVerdict}</span><span aria-hidden="true" style={{ position: 'absolute', inset: 0 }}>{revealedVerdict}</span></>}</p>
-          <p className="font-report t-meta mt-1.5 text-[#67748A]">风险等级：{result.risk_level || '未标注'}　依据当前检索结果</p>
+          <p className="font-report t-meta mt-1.5 text-[#67748A]"><span className="inline-block">风险等级：{result.risk_level || '未标注'}　</span><span className="inline-block">依据当前检索结果</span></p>
         </div>
         {revealComplete ? <VerdictStamp verdict={displayVerdict} riskLevel={result.risk_level} /> : <span aria-hidden="true" className="h-[84px] w-[84px] shrink-0" />}
       </div>

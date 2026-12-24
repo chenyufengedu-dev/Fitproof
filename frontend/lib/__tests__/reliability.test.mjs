@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import { followupSingleStream, verifyClaimStream } from '../api.ts'
@@ -55,4 +56,17 @@ test('分享图放不下的结论在句末截断，不引导去看不存在的�
   assert.ok(correction.length <= 100)
   assert.match(correction, /。…$/)
   assert.doesNotMatch(JSON.stringify(summary), /完整报告/)
+})
+
+test('答疑里的空行要保留，否则列表会粘进上一段', () => {
+  const source = readFileSync(new URL('../../components/ChatMarkdown.tsx', import.meta.url), 'utf8')
+  const pattern = source.match(/\.replace\((\/[^/]+\/g), ' '\)\.trim\(\)/)[1]
+  const collapse = new RegExp(pattern.slice(1, -2), 'g')
+  assert.equal('不可以。\n\n- 第一条  [1]'.replace(collapse, ' '), '不可以。\n\n- 第一条 [1]')
+})
+
+test('行动建议的依据按文献名显示，不露出内部编号', () => {
+  const source = readFileSync(new URL('../../components/single/ActionAdviceCard.tsx', import.meta.url), 'utf8')
+  assert.match(source, /《\{doc\}》/)
+  assert.doesNotMatch(source, /\[\{item\.id\}\]/)
 })
