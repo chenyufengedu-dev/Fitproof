@@ -5,11 +5,14 @@ import asyncio
 import base64
 import tempfile
 import subprocess
+import threading
 import traceback
 import time
 from datetime import datetime, timezone
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
+from contextvars import ContextVar, copy_context
 from typing import Any
 
 import requests
@@ -61,7 +64,7 @@ load_dotenv()
 TIKHUB_TOKEN = os.getenv("TIKHUB_TOKEN", "")
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-v4-pro")
 DEEPSEEK_FAST_MODEL = os.getenv("DEEPSEEK_FAST_MODEL", "deepseek-v4-flash")
 DEEPSEEK_REASONING_MODEL = os.getenv("DEEPSEEK_REASONING_MODEL", "deepseek-v4-pro")
 DASHSCOPE_ASR_MODEL = os.getenv("DASHSCOPE_ASR_MODEL", "paraformer-v2")
@@ -181,6 +184,45 @@ def get_dashscope_vl_client() -> OpenAI:
 # 注意：deepseek-v4-pro 是「推理模型」，会先消耗 token 做隐藏推理(reasoning_content)，
 # 之后才输出 content。max_tokens 给太小会导致 content 为空（finish_reason=length），
 # 因此所有调用都要给足额度（推理预算 + 答案预算）。
+# 用户取消分析后，后台线程停不下来，但可以不再发起新的付费调用。
+_cancel_flag: ContextVar[threading.Event | None] = ContextVar("cancel_flag", default=None)
+
+
+class RequestCancelled(BaseException):
+    """继承 BaseException：流程里到处是「失败就换个办法」的 except Exception，取消不能被它们接住。"""
+
+
+def stop_if_cancelled() -> None:
+    """放在每个付费调用前面。"""
+    flag = _cancel_flag.get()
+    if flag is not None and flag.is_set():
+        raise RequestCancelled()
+
+
+async def run_until_disconnect(request: Request, func, *args):
+    """在线程里执行 func；期间用户断开（点了取消或关了页面）就通知它停下。"""
+    async def wait_for_disconnect():
+        # 不能轮询 request.is_disconnected()：隔着限流中间件，它永远返回 False
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+
+    flag = threading.Event()
+    token = _cancel_flag.set(flag)
+    task = asyncio.create_task(asyncio.to_thread(func, *args))
+    _cancel_flag.reset(token)
+    watcher = asyncio.create_task(wait_for_disconnect())
+    try:
+        await asyncio.wait({task, watcher}, return_when=asyncio.FIRST_COMPLETED)
+        if task.done() or watcher.exception():
+            return await task
+    finally:
+        watcher.cancel()
+    flag.set()
+    task.add_done_callback(lambda done: done.cancelled() or done.exception())
+    print("[analyze] 用户已取消，不再继续分析")
+    raise HTTPException(status_code=499, detail="已取消")
+
+
 def llm_chat(
     prompt: str,
     max_tokens: int = 8192,
@@ -199,6 +241,7 @@ def llm_chat(
         kwargs["response_format"] = {"type": "json_object"}
     last_err = None
     for attempt in range(retries):
+        stop_if_cancelled()
         try:
             resp = client.chat.completions.create(**kwargs)
             return resp.choices[0].message.content or ""
@@ -621,6 +664,7 @@ def _transcribe_dashscope_recorded(Transcription: Any, file_urls: list[str], api
     extra = {}
     if any(url.startswith("oss://") for url in file_urls):
         extra["headers"] = {"X-DashScope-OssResourceResolve": "enable"}
+    stop_if_cancelled()
     task = Transcription.async_call(
         model=os.getenv("DASHSCOPE_ASR_MODEL", DASHSCOPE_ASR_MODEL),
         file_urls=file_urls,
@@ -962,6 +1006,7 @@ def _image_data_url(path: str) -> str:
 
 def describe_frame(path: str) -> str:
     """用 Qwen-VL 解读单帧；无关画面按提示返回“无”。"""
+    stop_if_cancelled()
     client = get_dashscope_vl_client()
     prompt = (
         "描述这帧里与健康说法相关的信息——文字/表格数据/图表趋势/动作示范；"
@@ -1102,7 +1147,8 @@ def _describe_frames_parallel(frames: list[dict]) -> list[dict]:
 
     out = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(one, frame) for frame in frames]
+        # 新线程默认拿不到取消标记，要连同上下文一起带过去
+        futures = [pool.submit(copy_context().run, one, frame) for frame in frames]
         for future in as_completed(futures):
             try:
                 item = future.result()
@@ -1323,7 +1369,7 @@ def extract_one_video(index: int, link: str, media: dict | None = None) -> dict:
             # 配了音乐或几乎没人说话的视频，说法往往只写在字幕里：先看画面，不能只凭标题猜
             if media.get("background_music"):
                 with ThreadPoolExecutor(max_workers=1) as pool:  # 听和看同时做，省一半等待
-                    visual = pool.submit(build_keyframes, True, True)
+                    visual = pool.submit(copy_context().run, build_keyframes, True, True)
                     clean_text, segments, raw_text = run_audio_line()
                     keyframes = visual.result()
             else:
@@ -1820,6 +1866,26 @@ VERIFY_CACHE = TTLCache(
 CLAIM_ORIGIN_CACHE = TTLCache(max_items=VERIFY_CACHE.max_items, ttl_seconds=VERIFY_CACHE.ttl_seconds)
 
 
+_running: dict[tuple, list] = {}  # key -> [锁, 有几个请求在用]
+_running_guard = threading.Lock()
+
+
+@contextmanager
+def one_at_a_time(key: tuple):
+    """同一件事同时来几个请求时排队做，后来的等前一个做完直接用缓存，不重复付费。"""
+    with _running_guard:
+        slot = _running.setdefault(key, [threading.Lock(), 0])
+        slot[1] += 1
+    try:
+        with slot[0]:
+            yield
+    finally:
+        with _running_guard:
+            slot[1] -= 1
+            if not slot[1]:
+                del _running[key]
+
+
 def _normalize_claim_key(text: str) -> str:
     return re.sub(r"\s+", "", str(text or "")).strip("。！？!?.，, ")
 
@@ -1850,13 +1916,18 @@ def parse_claim_origin(data: Any) -> dict | None:
 
 def generate_claim_origin(claim: str, verdict: str, correction: str) -> dict | None:
     cache_key = (_normalize_claim_key(claim), verdict, correction)
-    cached = CLAIM_ORIGIN_CACHE.get(cache_key)
-    if cached is not None:
-        return cached or None
-    origin = _generate_claim_origin_uncached(claim, verdict, correction)
-    # 「没把握 → 不输出」也是有效结论，缓存成空字典，避免反复重试同一句
-    CLAIM_ORIGIN_CACHE.set(cache_key, origin or {})
-    return origin
+    with one_at_a_time(("origin", *cache_key)):
+        cached = CLAIM_ORIGIN_CACHE.get(cache_key)
+        if cached is not None:
+            return cached or None
+        try:
+            origin = _generate_claim_origin_uncached(claim, verdict, correction)
+        except Exception as e:
+            print(f"[claim-origin] 生成失败，这次不显示: {str(e)[:160]}")
+            return None
+        # 「没把握 → 不输出」也是有效结论，缓存成空字典，避免反复重试同一句
+        CLAIM_ORIGIN_CACHE.set(cache_key, origin or {})
+        return origin
 
 
 def _generate_claim_origin_uncached(claim: str, verdict: str, correction: str) -> dict | None:
@@ -1881,14 +1952,12 @@ explanation 必须不超过60个汉字，只解释可能的传播机制，不陈
 只输出 JSON：
 {{"type":"五选一或空字符串","explanation":"不超过60字，没把握则空字符串"}}"""
     # 校验偏严(禁数字/研究名/机构)，模型偶尔一次踩线被拒 → 重试一次再放弃，减少「有的卡没溯源」
-    for attempt in range(2):
-        try:
-            raw = llm_chat(prompt, max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
-            parsed = parse_claim_origin(parse_json_loose(raw))
-            if parsed:
-                return parsed
-        except Exception as e:
-            print(f"[claim-origin] 第{attempt + 1}次生成失败: {str(e)[:160]}")
+    # 调用失败要抛出去：当成「没把握」缓存起来，这句话一天都不会再有溯源
+    for _ in range(2):
+        raw = llm_chat(prompt, max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
+        parsed = parse_claim_origin(parse_json_loose(raw))
+        if parsed:
+            return parsed
     return None
 
 
@@ -1901,22 +1970,23 @@ def verify_single_claim(
     include_claim_origin: bool = True,
 ) -> dict:
     cache_key = verify_cache_key(claim, topic, top_k)
-    cached = VERIFY_CACHE.get(cache_key)
-    if cached is not None:
-        cache_event = {"step": "verify_cache_hit", "label": "这条说法近期已核验过，直接复用核验结果", "tone": "ok"}
-        summary = next((e for e in cached.get("trace", []) if e.get("step") == "evidence_summary"), None)
-        if on_event:
-            on_event(cache_event)
-            if summary:
-                on_event(summary)
-        cached["video_refs"] = video_refs or []
-        cached["trace"] = [cache_event, *cached.get("trace", [])]
-        if include_claim_origin and cached.get("claim_origin") is None and should_generate_claim_origin(cached):
-            cached["claim_origin"] = generate_claim_origin(claim, str(cached.get("verdict") or ""), str(cached.get("correction") or ""))
-        return cached
-    data = _verify_single_claim_uncached(claim, topic, video_refs, top_k, on_event, include_claim_origin)
-    VERIFY_CACHE.set(cache_key, data)
-    return data
+    with one_at_a_time(cache_key):
+        cached = VERIFY_CACHE.get(cache_key)
+        if cached is None:
+            data = _verify_single_claim_uncached(claim, topic, video_refs, top_k, on_event, include_claim_origin)
+            VERIFY_CACHE.set(cache_key, data)
+            return data
+    cache_event = {"step": "verify_cache_hit", "label": "这条说法近期已核验过，直接复用核验结果", "tone": "ok"}
+    summary = next((e for e in cached.get("trace", []) if e.get("step") == "evidence_summary"), None)
+    if on_event:
+        on_event(cache_event)
+        if summary:
+            on_event(summary)
+    cached["video_refs"] = video_refs or []
+    cached["trace"] = [cache_event, *cached.get("trace", [])]
+    if include_claim_origin and cached.get("claim_origin") is None and should_generate_claim_origin(cached):
+        cached["claim_origin"] = generate_claim_origin(claim, str(cached.get("verdict") or ""), str(cached.get("correction") or ""))
+    return cached
 
 
 def _verify_single_claim_uncached(
@@ -2148,10 +2218,12 @@ def img_proxy(url: str):
 
 
 @app.post("/api/analyze_single")
-async def analyze_single(req: AnalyzeSingleRequest):
+async def analyze_single(req: AnalyzeSingleRequest, request: Request):
     link = require_douyin_video_link(req.link)
     try:
-        video = await asyncio.to_thread(extract_one_video, 1, link)
+        video = await run_until_disconnect(request, extract_one_video, 1, link)
+    except HTTPException:
+        raise
     except ContentRoutingError as e:
         print(f"[analyze_single] 内容路由失败: {e}")
         raise HTTPException(status_code=503, detail="暂时无法判断视频是否属于核验范围，请重试")
@@ -2161,7 +2233,7 @@ async def analyze_single(req: AnalyzeSingleRequest):
         raise HTTPException(status_code=502, detail="视频内容提取失败，请检查链接或稍后重试")
 
     try:
-        return await asyncio.to_thread(finish_single_analysis, video, req.topic)
+        return await run_until_disconnect(request, finish_single_analysis, video, req.topic)
     except HTTPException:
         raise
     except ContentRoutingError as e:
@@ -2174,7 +2246,7 @@ async def analyze_single(req: AnalyzeSingleRequest):
 
 
 @app.post("/api/analyze_single_upload")
-async def analyze_single_upload(topic: str = Form(...), file: UploadFile = File(...)):
+async def analyze_single_upload(request: Request, topic: str = Form(...), file: UploadFile = File(...)):
     """本地视频上传：与 /api/analyze_single 相同的产物，只是媒体来自上传文件而非链接。"""
     topic = (topic or "").strip()
     if not topic:
@@ -2219,7 +2291,9 @@ async def analyze_single_upload(topic: str = Form(...), file: UploadFile = File(
 
     try:
         # media 已含 cleanup_paths（含上传文件与临时音频），由 extract_one_video 的 finally 统一清理
-        video = await asyncio.to_thread(extract_one_video, 1, "", media)
+        video = await run_until_disconnect(request, extract_one_video, 1, "", media)
+    except HTTPException:
+        raise
     except ContentRoutingError as e:
         print(f"[analyze_single_upload] 内容路由失败: {e}")
         raise HTTPException(status_code=503, detail="暂时无法判断视频是否属于核验范围，请重试")
@@ -2229,7 +2303,7 @@ async def analyze_single_upload(topic: str = Form(...), file: UploadFile = File(
         raise HTTPException(status_code=502, detail="视频内容提取失败，请重试")
 
     try:
-        return await asyncio.to_thread(finish_single_analysis, video, topic)
+        return await run_until_disconnect(request, finish_single_analysis, video, topic)
     except HTTPException:
         raise
     except ContentRoutingError as e:

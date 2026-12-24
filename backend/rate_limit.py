@@ -37,6 +37,9 @@ class Rule:
     window_seconds: int
     daily_total: int     # 全站每日上限；0 = 不限
     message: str
+    # 这些接口因为输入不合格（如链接不对）被拒时还没花钱，不占用次数。
+    # 上传和投稿不在内：文件本身就占服务器资源。
+    refund_paths: tuple[str, ...] = ()
 
 
 def default_rules() -> list[Rule]:
@@ -48,6 +51,7 @@ def default_rules() -> list[Rule]:
             window_seconds=_env_int("RATE_ANALYZE_WINDOW", 600),
             daily_total=_env_int("RATE_ANALYZE_DAILY", 300),
             message="分析视频太频繁了，请过几分钟再试",
+            refund_paths=("/api/analyze_single",),
         ),
         Rule(
             name="llm",
@@ -115,6 +119,14 @@ class RateLimiter:
             return True, 0
 
 
+    def refund(self, rule: Rule, client: str) -> None:
+        with self._lock:
+            hits = self._hits.get((rule.name, client))
+            if hits:
+                hits.pop()
+            self._daily[rule.name] = max(0, self._daily[rule.name] - 1)
+
+
 def client_ip(request: Request) -> str:
     # 只有部署在自己的 nginx 后面才信任转发头，否则任何人都能伪造 X-Forwarded-For 绕过限流
     if os.getenv("TRUST_PROXY", "0") in ("1", "true", "True"):
@@ -137,11 +149,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if self.enabled:
             rule = self.limiter.rule_for(request.method, request.url.path)
             if rule is not None:
-                allowed, retry_after = self.limiter.check(rule, client_ip(request))
+                client = client_ip(request)
+                allowed, retry_after = self.limiter.check(rule, client)
                 if not allowed:
                     return JSONResponse(
                         {"detail": rule.message},
                         status_code=429,
                         headers={"Retry-After": str(retry_after)},
                     )
+                response = await call_next(request)
+                if response.status_code in (400, 422) and request.url.path in rule.refund_paths:
+                    self.limiter.refund(rule, client)
+                return response
         return await call_next(request)
