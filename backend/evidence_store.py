@@ -21,6 +21,7 @@ import numpy as np
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_ENTRIES_DIR = BASE_DIR / "evidence" / "entries"
 DEFAULT_FULLTEXT_DIR = BASE_DIR / "evidence" / "fulltext"
+DEFAULT_SOURCE_LEVELS_PATH = BASE_DIR / "evidence" / "source_levels.json"
 DEFAULT_CACHE_PATH = BASE_DIR / "evidence" / "cache" / "evidence_vectors.npz"
 DEFAULT_CHUNK_CACHE_PATH = BASE_DIR / "evidence" / "cache" / "fulltext_chunk_vectors.npz"
 DEFAULT_MODEL_NAME = "BAAI/bge-small-zh-v1.5"
@@ -57,6 +58,29 @@ def keyword_terms(text: str) -> set[str]:
         terms.update(run[i:i + 2] for i in range(len(run) - 1))
     terms.update(word.lower() for word in _ASCII_WORD.findall(text))
     return terms
+
+
+class SourceLevels:
+    """文献来源分级：官方指南（authority）/ 期刊研究（research）/ 科普资料（popular）/ 停用。
+
+    条目里的 strength 是抽取时模型给的，新闻和科普也会被标成「指南推荐」。
+    来源是什么由 evidence/source_levels.json 说了算，不由模型说了算。
+    """
+
+    def __init__(self, path: str | Path = DEFAULT_SOURCE_LEVELS_PATH):
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            data = {}
+        self.labels: dict[str, str] = data.get("labels", {})
+        self.excluded = set(data.get("excluded", []))
+        self.docs = {doc: level for level, docs in data.get("docs", {}).items() for doc in docs}
+        self.orgs = [(org, level) for level, orgs in data.get("orgs", {}).items() for org in orgs]
+
+    def level_of(self, source_doc: str, org: str) -> str:
+        if source_doc in self.docs:
+            return self.docs[source_doc]
+        return next((level for prefix, level in self.orgs if str(org or "").startswith(prefix)), "authority")
 
 
 class KeywordIndex:
@@ -194,12 +218,33 @@ class EvidenceStore:
         if not self.entries_dir.exists():
             raise FileNotFoundError(f"证据条目目录不存在: {self.entries_dir}")
 
-        entries: list[dict[str, Any]] = []
+        levels = SourceLevels()
+        loaded: list[tuple[str, dict[str, Any]]] = []
         for path in sorted(self.entries_dir.glob("*.json")):
             data = json.loads(path.read_text(encoding="utf-8"))
-            for entry in data.get("entries", []):
-                if entry.get("id") and entry.get("claim"):
-                    entries.append(entry)
+            for raw_entry in data.get("entries", []):
+                if not (raw_entry.get("id") and raw_entry.get("claim")):
+                    continue
+                entry = dict(raw_entry)
+                source_doc = entry.get("source_doc") or data.get("doc", "")
+                if source_doc in levels.excluded:
+                    continue
+                level = levels.level_of(source_doc, entry.get("org") or data.get("org", ""))
+                entry["source_level"] = level
+                if level in levels.labels:
+                    entry["strength"] = levels.labels[level]
+                loaded.append((path.stem, entry))
+
+        # 不同文献抽取时可能生成同一个 id；引用靠 id 对应出处，重复就会标错文献。
+        # 只给冲突的 id 加后缀（由文件名算出，增删其他文献不会改变它）。
+        files_by_id: dict[str, set[str]] = {}
+        for stem, entry in loaded:
+            files_by_id.setdefault(entry["id"], set()).add(stem)
+        entries: list[dict[str, Any]] = []
+        for stem, entry in loaded:
+            if len(files_by_id[entry["id"]]) > 1:
+                entry["id"] = f"{entry['id']}-{hashlib.sha1(stem.encode('utf-8')).hexdigest()[:6]}"
+            entries.append(entry)
 
         if not entries:
             raise ValueError(f"未找到可检索的证据条目: {self.entries_dir}")
@@ -277,6 +322,9 @@ class EvidenceStore:
             sort_keys=True,
         )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+PAGE_MARK = re.compile(r"\[page\s+([^\]]+)\]", flags=re.IGNORECASE)
 
 
 def split_text_chunks(text: str, chunk_size: int = DEFAULT_CHUNK_SIZE, overlap: int = DEFAULT_CHUNK_OVERLAP) -> list[tuple[str, int]]:
@@ -421,13 +469,20 @@ class FulltextChunkStore:
         if metadata_by_doc is None:
             metadata_by_doc = _load_metadata_from_entries()
 
+        levels = SourceLevels()
         chunks: list[dict[str, Any]] = []
         for path in sorted(self.fulltext_dir.glob("*.txt")):
             raw = path.read_text(encoding="utf-8", errors="ignore")
+            # 切块的 start 是「压缩空白后」的位置，页码也必须在同一份文本里数，否则越往后偏得越多
+            cleaned = re.sub(r"\s+", " ", raw).strip()
+            page_marks = [(m.start(), m.group(1).strip()) for m in PAGE_MARK.finditer(cleaned)]
             stem = path.stem
             meta = dict(metadata_by_doc.get(stem) or metadata_by_doc.get(_slugify_doc(stem)) or {})
             source_doc = meta.get("source_doc") or stem
+            if source_doc in levels.excluded:
+                continue
             topics = meta.get("topics") or []
+            level = levels.level_of(source_doc, meta.get("org", ""))
             for i, (text, start) in enumerate(split_text_chunks(raw, self.chunk_size, self.overlap), 1):
                 chunks.append({
                     "id": f"F-{_slugify_doc(stem)}-{i:03d}",
@@ -439,7 +494,8 @@ class FulltextChunkStore:
                     "org": meta.get("org", ""),
                     "year": meta.get("year", ""),
                     "url": meta.get("url", ""),
-                    "page": self._page_label(raw, start),
+                    "page": self._page_label(page_marks, start),
+                    "source_level": level,
                     "source_file": path.name,
                     "evidence_tier": "全文",
                 })
@@ -482,10 +538,14 @@ class FulltextChunkStore:
         )
 
     @staticmethod
-    def _page_label(raw: str, start: int) -> str:
-        prefix = raw[:start]
-        matches = re.findall(r"\[page\s+([^\]]+)\]", prefix, flags=re.IGNORECASE)
-        return matches[-1].strip() if matches else ""
+    def _page_label(page_marks: list[tuple[int, str]], start: int) -> str:
+        """start 处所在的页。块正好以页标记开头时，算新的一页。"""
+        page = ""
+        for position, label in page_marks:
+            if position > start:
+                break
+            page = label
+        return page
 
     @staticmethod
     def _fingerprint(chunks: list[dict[str, Any]]) -> str:

@@ -153,7 +153,8 @@ def get_llm_client() -> OpenAI:
         _llm_client = OpenAI(
             api_key=DEEPSEEK_API_KEY,
             base_url=DEEPSEEK_BASE_URL,
-            max_retries=3,
+            # 重试统一由 llm_chat 负责；两层都重试会相乘，服务卡住时最长要等十几分钟
+            max_retries=0,
             timeout=60,
         )
     return _llm_client
@@ -201,6 +202,11 @@ def llm_chat(
         except Exception as e:
             last_err = e
             print(f"[llm] 第 {attempt + 1}/{retries} 次调用失败: {str(e)[:120]}")
+            # 密钥错误、余额不足、参数错误，重试也不会好
+            if getattr(e, "status_code", None) in (400, 401, 402, 403, 404, 422):
+                break
+            if attempt < retries - 1:
+                time.sleep(2 ** attempt)
     raise RuntimeError(f"DeepSeek 调用失败（已重试 {retries} 次）: {last_err}")
 
 
@@ -734,8 +740,9 @@ def clean_transcript(raw_text: str) -> str:
     )
     try:
         # 清洗是机械的加标点/纠错，用快模型即可（不用推理模型，省一半时间）
-        cleaned = llm_chat(prompt, max_tokens=4096, model=DEEPSEEK_FAST_MODEL).strip()
-        return cleaned if cleaned else raw_text
+        cleaned = llm_chat(prompt, max_tokens=8192, model=DEEPSEEK_FAST_MODEL).strip()
+        # 长视频可能被截断：去口头语不会少掉四成内容，少太多就用原文，别丢掉后半段的说法
+        return cleaned if len(cleaned) >= len(raw_text) * 0.6 else raw_text
     except Exception as e:
         print(f"[clean] 清洗失败，退回原始转写: {str(e)[:120]}")
         return raw_text
@@ -1035,8 +1042,6 @@ def route_video_content(
 ) -> dict:
     """Route a video using grounded title, transcript, and optional visual evidence."""
     prompt = build_content_route_prompt(media, clean_text, keyframes)
-    raw = llm_chat(prompt, max_tokens=512, json_mode=True, model=DEEPSEEK_FAST_MODEL)
-    data = parse_json_loose(raw)
     source_text = "\n".join(
         [
             str(media.get("title") or ""),
@@ -1045,7 +1050,16 @@ def route_video_content(
             *[str(item.get("screen_text") or "") for item in (keyframes or [])],
         ]
     )
-    return normalize_content_route(data, source_text)
+    for attempt in range(2):
+        raw = llm_chat(prompt, max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
+        try:
+            return normalize_content_route(parse_json_loose(raw), source_text)
+        except ContentRoutingError as exc:
+            # 偶发的格式错误再问一次就好，不值得让整条视频失败
+            if attempt == 1:
+                raise
+            print(f"[content-route] 返回不合规，重试一次: {exc}")
+    raise AssertionError("unreachable")
 
 
 def route_video_metadata(media: dict) -> dict | None:
@@ -1063,7 +1077,7 @@ def route_video_metadata(media: dict) -> dict | None:
     try:
         raw = llm_chat(
             build_metadata_route_prompt(media),
-            max_tokens=256,
+            max_tokens=8192,
             json_mode=True,
             model=DEEPSEEK_FAST_MODEL,
         )
@@ -1433,7 +1447,9 @@ def normalize_claims(data: dict) -> list[dict]:
                     continue
                 time_value = str(ref.get("time") or "").strip()
                 if time_value:
-                    good_refs.append({"id": int(ref.get("id") or 1), "time": time_value})
+                    # 模型有时写成 "视频1"，取其中的数字，别让一个编号格式毁掉整条视频
+                    digits = re.sub(r"\D", "", str(ref.get("id") or ""))
+                    good_refs.append({"id": int(digits or 1), "time": time_value})
         signal = str(item.get("signal") or "").strip()
         if signal not in CLAIM_SIGNALS:
             signal = "有条件"
@@ -1465,7 +1481,7 @@ def video_reference(video: dict) -> dict:
 
 def extract_claims_from_video(video: dict, topic: str = "") -> dict:
     prompt = video_to_claim_prompt(topic, video)
-    raw = llm_chat(prompt, max_tokens=4096, json_mode=True, model=DEEPSEEK_FAST_MODEL)
+    raw = llm_chat(prompt, max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
     data = parse_json_loose(raw) or {}
     claims = normalize_claims(data)
     if not claims:
@@ -1502,54 +1518,75 @@ def finish_single_analysis(video: dict, topic: str) -> dict:
     return result
 
 
+# 检索时多取一些候选，交给相关性判断筛；只取 top_k 会把排在后面但真正对题的挤掉
+RELEVANCE_CANDIDATES = 10
+
+
+def build_relevance_prompt(claim: str, candidates: list[dict]) -> str:
+    listed = "\n".join(f"[{i}] {str(item.get('claim') or '')[:500]}" for i, item in enumerate(candidates, 1))
+    return f"""判断下面每条资料能不能用来核验这条说法。
+
+说法：{claim}
+
+资料：
+{listed}
+
+能用：资料讲的是同一件事（同一种食物、药物、行为或人群，以及同一类健康影响），读了它能对说法的对错、程度或适用条件作出判断，支持或反对都算。
+不能用：只是同属一个大话题、只有个别词相同、只能靠联想扯上关系。例如说法讲「泡脚降血压」，讲「减盐降血压」的资料不能用。
+说法与健康无关时，全部不能用。
+
+只输出 JSON：{{"relevant":[能用的资料编号]}}，都不能用就输出 {{"relevant":[]}}"""
+
+
+def filter_relevant_evidence(claim: str, candidates: list[dict]) -> list[dict]:
+    """去掉「字面相近但不是一回事」的候选。
+
+    向量分做不到这件事：实测库外说法的最高分（约 0.61）高于库内说法的最低分（约 0.54），
+    调阈值只会在误收和漏收之间换。判断失败时原样返回，后面还有「零引用即降级」兜底。
+    """
+    if not candidates:
+        return []
+    try:
+        # 模型的思考过程也占输出额度，给 1024 时约一成的回答会被截成空的
+        raw = llm_chat(build_relevance_prompt(claim, candidates), max_tokens=8192, json_mode=True, model=DEEPSEEK_FAST_MODEL)
+        picked = (parse_json_loose(raw) or {})["relevant"]
+        keep = {int(re.sub(r"\D", "", str(i)) or 0) for i in picked}
+    except Exception as exc:
+        print(f"[relevance] 相关性判断失败，保留全部候选: {str(exc)[:160]}")
+        return candidates
+    return [item for i, item in enumerate(candidates, 1) if i in keep]
+
+
 def search_evidence_for_claim(claim: str, topic: str = "", top_k: int = 5, on_event=None) -> tuple[list[dict], str, str, list[dict]]:
-    topic = topic.strip()
+    """全库结论 → 全库原文，每一级都要过相关性判断，对题才算命中。
+
+    topic 不再用来圈定检索范围：真实视频的话题是固定文案，按它过滤会把绝大多数条目挡在外面。
+    """
     trace: list[dict] = []
 
-    def retrieve(step: str, label: str, search_fn, search_topic: str) -> list[dict]:
+    def emit(event: dict) -> None:
+        trace.append(event)
+        if on_event:
+            on_event(event)
+
+    levels = (
+        ("retrieve_conclusion_all", "检索全库结论", evidence_store.search, "结论"),
+        ("retrieve_fulltext_all", "检索全库全文块", evidence_store.search_fulltext, "全文"),
+    )
+    for step, label, search_fn, tier in levels:
         started = time.perf_counter()
-        hits = search_fn(claim, topic=search_topic, top_k=top_k)
-        event = {
+        candidates = search_fn(claim, topic="", top_k=max(top_k, RELEVANCE_CANDIDATES))
+        hits = filter_relevant_evidence(claim, candidates)[:top_k]
+        emit({
             "step": step,
             "label": label,
             "hit_count": len(hits),
             "ms": round((time.perf_counter() - started) * 1000, 2),
             "tone": "ok" if hits else "miss",
-        }
-        trace.append(event)
-        if on_event:
-            on_event(event)
-        return hits
-
-    def stop_after_hit(tier: str) -> None:
-        event = {
-            "step": "retrieval_stop",
-            "label": f"{tier}库命中，无需继续向下检索",
-            "tone": "ok",
-        }
-        trace.append(event)
-        if on_event:
-            on_event(event)
-
-    if topic:
-        hits = retrieve("retrieve_conclusion_topic", "检索话题内结论库", evidence_store.search, topic)
+        })
         if hits:
-            stop_after_hit("结论")
-            return hits, "matched", "结论", trace
-    hits = retrieve("retrieve_conclusion_all", "检索全库结论", evidence_store.search, "")
-    if hits:
-        stop_after_hit("结论")
-        return hits, "matched", "结论", trace
-
-    if topic:
-        chunk_hits = retrieve("retrieve_fulltext_topic", "检索话题内全文块", evidence_store.search_fulltext, topic)
-        if chunk_hits:
-            stop_after_hit("全文")
-            return chunk_hits, "matched", "全文", trace
-    chunk_hits = retrieve("retrieve_fulltext_all", "检索全库全文块", evidence_store.search_fulltext, "")
-    if chunk_hits:
-        stop_after_hit("全文")
-        return chunk_hits, "matched", "全文", trace
+            emit({"step": "retrieval_stop", "label": f"{tier}库命中，无需继续向下检索", "tone": "ok"})
+            return hits, "matched", tier, trace
     return [], "not_found", "无", trace
 
 
@@ -1649,7 +1686,10 @@ def parse_verify_result(raw: str, evidence: list[dict]) -> dict:
     cited = data.get("cited_evidence_ids") or []
     if not isinstance(cited, list):
         cited = []
-    data["cited_evidence_ids"] = [str(cid) for cid in cited if cid in allowed]
+    data["cited_evidence_ids"] = [cid for cid in cited if isinstance(cid, str) and cid in allowed]
+    for key in ("verdict", "risk_level", "confidence", "strength", "correction"):
+        if not isinstance(data[key], str) or not data[key].strip():
+            raise HTTPException(status_code=500, detail="AI 核验结果格式异常，请重试")
     return data
 
 
@@ -1810,6 +1850,9 @@ def _verify_single_claim_uncached(
     trace.append(summary_event)
     if on_event:
         on_event(summary_event)
+    if evidence_status == "matched" and not data["cited_evidence_ids"]:
+        # 检索到了但一条都没引用 = 没有依据支撑这个结论，不能再显示「结论库命中」
+        evidence_status, evidence_tier = "not_found", "无"
     if evidence_status == "not_found":
         data["strength"] = "低"
         data["cited_evidence_ids"] = []
@@ -1823,6 +1866,15 @@ def _verify_single_claim_uncached(
         trace.append(downgrade_event)
         if on_event:
             on_event(downgrade_event)
+    cited_levels = {
+        item.get("source_level") or "authority" for item in evidence if item.get("id") in data["cited_evidence_ids"]
+    }
+    if cited_levels and "authority" not in cited_levels and data.get("strength") != "低":
+        data["strength"] = "低"
+        level_event = {"step": "downgrade_source", "label": "依据来自科普资料或单项研究，不是指南，依据强度降为低", "tone": "warn"}
+        trace.append(level_event)
+        if on_event:
+            on_event(level_event)
     data.update({
         "claim": claim,
         "topic": topic,
@@ -1895,7 +1947,7 @@ def generate_single_actions(req: BuildSingleActionsRequest) -> list[dict]:
         })
     if not verified_claims:
         return []
-    raw = llm_chat(build_single_actions_prompt(req, verified_claims), max_tokens=4096, json_mode=True, model=DEEPSEEK_REASONING_MODEL)
+    raw = llm_chat(build_single_actions_prompt(req, verified_claims), max_tokens=8192, json_mode=True, model=DEEPSEEK_REASONING_MODEL)
     data = parse_json_loose(raw) or {}
     actions = normalize_single_actions(data.get("actions"))
     allowed_indices = {item["index"] for item in verified_claims}
@@ -2073,9 +2125,7 @@ async def analyze_single_upload(topic: str = Form(...), file: UploadFile = File(
 
 @app.post("/api/verify_claim")
 async def verify_claim(req: VerifyClaimRequest):
-    claim = req.claim.strip()
-    if not claim:
-        raise HTTPException(status_code=400, detail="请提供要核验的主张")
+    claim = require_text(req.claim, MAX_CLAIM_CHARS, "请提供要核验的主张", "说法")
     top_k = max(1, min(req.top_k, 10))
     video_refs = [r.model_dump() if hasattr(r, "model_dump") else r.dict() for r in req.video_refs]
     try:
@@ -2096,9 +2146,7 @@ async def verify_claim(req: VerifyClaimRequest):
 
 @app.post("/api/verify_claim/stream")
 async def verify_claim_stream(req: VerifyClaimRequest, request: Request):
-    claim = req.claim.strip()
-    if not claim:
-        raise HTTPException(status_code=400, detail="请提供要核验的主张")
+    claim = require_text(req.claim, MAX_CLAIM_CHARS, "请提供要核验的主张", "说法")
     top_k = max(1, min(req.top_k, 10))
     video_refs = [r.model_dump() if hasattr(r, "model_dump") else r.dict() for r in req.video_refs]
 
@@ -2152,8 +2200,23 @@ async def build_single_actions(req: BuildSingleActionsRequest):
         raise HTTPException(status_code=500, detail="行动建议生成失败，请稍后重试")
 
 
+MAX_CLAIM_CHARS = 500
+MAX_QUESTION_CHARS = 500
+MAX_HISTORY_MESSAGES = 12
+
+
+def require_text(value: str, limit: int, empty_message: str, name: str) -> str:
+    text = value.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail=empty_message)
+    if len(text) > limit:
+        raise HTTPException(status_code=400, detail=f"{name}太长了，请控制在 {limit} 字以内")
+    return text
+
+
 def build_followup_single_prompt(req: FollowupSingleRequest) -> str:
-    history_text = "\n".join(f"{message.role}: {message.content}" for message in req.history) or "（暂无）"
+    recent = req.history[-MAX_HISTORY_MESSAGES:]
+    history_text = "\n".join(f"{message.role}: {message.content[:2000]}" for message in recent) or "（暂无）"
     return f"""你是 FitProof 健康核验助手，只围绕用户看的这一条健康视频及其已核验结论答疑。
 
 视频信息：
@@ -2182,6 +2245,7 @@ def build_followup_single_prompt(req: FollowupSingleRequest) -> str:
 
 @app.post("/api/followup_single")
 async def followup_single(req: FollowupSingleRequest):
+    req.question = require_text(req.question, MAX_QUESTION_CHARS, "请输入你的问题", "问题")
     prompt = build_followup_single_prompt(req)
     try:
         answer = await asyncio.to_thread(llm_chat, prompt, 8192)
@@ -2193,12 +2257,14 @@ async def followup_single(req: FollowupSingleRequest):
 
 @app.post("/api/followup_single_stream")
 async def followup_single_stream(req: FollowupSingleRequest):
+    req.question = require_text(req.question, MAX_QUESTION_CHARS, "请输入你的问题", "问题")
     prompt = build_followup_single_prompt(req)
 
     def event_stream():
         emitted = False
         try:
-            stream = get_llm_client().chat.completions.create(
+            # 流式不经过 llm_chat，建立连接失败时由客户端自己重试
+            stream = get_llm_client().with_options(max_retries=2).chat.completions.create(
                 model=DEEPSEEK_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=8192,

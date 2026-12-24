@@ -51,7 +51,7 @@ class SingleVideoPipelineTests(unittest.TestCase):
         self.assertEqual(result["decision"], "stop")
         self.assertEqual(result["scope"], "unrelated")
         self.assertEqual(llm.call_args.kwargs["model"], main.DEEPSEEK_FAST_MODEL)
-        self.assertEqual(llm.call_args.kwargs["max_tokens"], 256)
+        self.assertEqual(llm.call_args.kwargs["max_tokens"], 8192)
 
     def test_route_video_metadata_fails_open_when_model_is_unavailable(self):
         from backend import main
@@ -129,8 +129,6 @@ class SingleVideoPipelineTests(unittest.TestCase):
 
         def fake_search(query, topic="", top_k=5):
             search_calls.append({"query": query, "topic": topic, "top_k": top_k})
-            if topic:
-                return []
             return [
                 {
                     "id": "E-egg-001",
@@ -163,10 +161,11 @@ class SingleVideoPipelineTests(unittest.TestCase):
         with patch.object(main.evidence_store, "search", side_effect=fake_search), \
                 patch.object(main.evidence_store, "search_fulltext", return_value=[]), \
                 patch.object(main.evidence_store, "get_store", return_value=store), \
+                patch.object(main, "filter_relevant_evidence", side_effect=lambda claim, hits: hits), \
                 patch.object(main, "llm_chat", side_effect=fake_llm):
             result = main.verify_single_claim("每天一个鸡蛋不用扔蛋黄", topic="不存在的标签")
 
-        self.assertEqual([c["topic"] for c in search_calls], ["不存在的标签", ""])
+        self.assertEqual([c["topic"] for c in search_calls], [""])
         self.assertEqual(result["evidence_status"], "matched")
         self.assertEqual(result["evidence_tier"], "结论")
         self.assertEqual(result["cited_evidence_ids"], ["E-egg-001"])
@@ -174,7 +173,7 @@ class SingleVideoPipelineTests(unittest.TestCase):
         self.assertEqual(result["evidence"][0]["url"], "https://example.test/guide")
         self.assertEqual(
             [(item["step"], item["hit_count"]) for item in result["trace"] if "hit_count" in item],
-            [("retrieve_conclusion_topic", 0), ("retrieve_conclusion_all", 1)],
+            [("retrieve_conclusion_all", 1)],
         )
 
     def test_verify_claim_falls_back_to_fulltext_chunks_when_conclusions_miss(self):
@@ -186,8 +185,6 @@ class SingleVideoPipelineTests(unittest.TestCase):
 
         def fake_fulltext(query, topic="", top_k=5):
             fulltext_calls.append({"query": query, "topic": topic, "top_k": top_k})
-            if topic:
-                return []
             return [
                 {
                     "id": "F-acog-001",
@@ -218,10 +215,11 @@ class SingleVideoPipelineTests(unittest.TestCase):
         with patch.object(main.evidence_store, "search", return_value=[]), \
                 patch.object(main.evidence_store, "search_fulltext", side_effect=fake_fulltext), \
                 patch.object(main.evidence_store, "get_store", return_value=store), \
+                patch.object(main, "filter_relevant_evidence", side_effect=lambda claim, hits: hits), \
                 patch.object(main, "llm_chat", side_effect=fake_llm):
             result = main.verify_single_claim("孕妇运动越多越好", topic="孕产")
 
-        self.assertEqual([c["topic"] for c in fulltext_calls], ["孕产", ""])
+        self.assertEqual([c["topic"] for c in fulltext_calls], [""])
         self.assertEqual(result["evidence_status"], "matched")
         self.assertEqual(result["evidence_tier"], "全文")
         self.assertEqual(result["cited_evidence_ids"], ["F-acog-001"])
@@ -249,6 +247,7 @@ class SingleVideoPipelineTests(unittest.TestCase):
         with patch.object(main.evidence_store, "search", return_value=[]), \
                 patch.object(main.evidence_store, "search_fulltext", return_value=[]), \
                 patch.object(main.evidence_store, "get_store", return_value=store), \
+                patch.object(main, "filter_relevant_evidence", side_effect=lambda claim, hits: hits), \
                 patch.object(main, "llm_chat", side_effect=fake_llm):
             result = main.verify_single_claim("今天天气怎么样", topic="天气")
 

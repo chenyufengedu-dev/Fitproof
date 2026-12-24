@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""知识库 Tab 的数据源：只暴露「收录了哪些权威文献」，不暴露我们拆出来的结论正文。
+"""知识库 Tab 的数据源：收录了哪些文献，以及 AI 从中提取的结论（须如实标明是提取概括，不是原文）。
 
 这个边界是刻意的。展示 3282 条结论等于展示我们的二次加工，读者只能选择相信
 我们没有断章取义；展示「我们收录了 WHO 的这 118 份文档」借的是 WHO 的信用，
@@ -19,6 +19,11 @@ from typing import Any
 
 from fastapi import APIRouter
 
+try:
+    from evidence_store import SourceLevels
+except ImportError:  # 从仓库根目录以 backend.knowledge 导入时
+    from backend.evidence_store import SourceLevels
+
 router = APIRouter()
 
 EVIDENCE_DIR = os.path.join(os.path.dirname(__file__), "evidence")
@@ -27,7 +32,7 @@ REGISTRY_CSV = os.path.join(EVIDENCE_DIR, "registry.csv")
 
 # 收录范围直接来自 registry 里真实存在的 topic，不再手写 —— 手写的清单会和
 # 实际数据漂移（曾经写死过 4 个领域，而库里实际有 9 个）。组员新增领域会自动出现。
-COVERAGE_NOTE = "文献结论均为原文摘录，FitProof 不改写、不提供医疗建议。"
+COVERAGE_NOTE = "结论由 AI 从文献原文中提取并概括，可能与原句表述不同，请以官方原文为准。"
 
 
 def _read_registry() -> dict[str, dict[str, str]]:
@@ -91,6 +96,7 @@ def _previews(payload: dict[str, Any], limit: int = 3) -> list[str]:
 @lru_cache(maxsize=1)
 def load_library() -> dict[str, Any]:
     registry = _read_registry()
+    excluded = SourceLevels().excluded
     docs: list[dict[str, Any]] = []
 
     for path in sorted(glob.glob(os.path.join(ENTRIES_DIR, "*.json"))):
@@ -104,7 +110,7 @@ def load_library() -> dict[str, Any]:
             continue
 
         title = str(payload.get("doc") or "").strip()
-        if not title:
+        if not title or title in excluded:
             continue
         meta = registry.get(title, {})
         docs.append(

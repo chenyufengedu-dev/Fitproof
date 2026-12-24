@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
 
@@ -43,6 +44,16 @@ HEALTH_HINTS = (
 
 class ContentRoutingError(ValueError):
     pass
+
+
+def _comparable(text: str) -> str:
+    """只留文字和数字：模型引用时常把全角标点写成半角，这不算编造。"""
+    return "".join(ch.lower() for ch in unicodedata.normalize("NFKC", text) if ch.isalnum())
+
+
+def is_grounded(quote: str, source_text: str) -> bool:
+    needle = _comparable(quote)
+    return bool(needle) and needle in _comparable(source_text)
 
 
 def metadata_precheck(media: dict[str, Any]) -> dict[str, Any] | None:
@@ -97,7 +108,7 @@ def normalize_metadata_route(data: Any, source_text: str) -> dict[str, Any] | No
     if not isinstance(raw_quotes, list):
         raise ContentRoutingError("元信息引用格式非法")
     quotes = [str(item).strip() for item in raw_quotes if str(item).strip()]
-    if any(quote not in source_text for quote in quotes):
+    if any(not is_grounded(quote, source_text) for quote in quotes):
         raise ContentRoutingError("元信息路由引用不落地")
     if decision == "continue_deep":
         if scope not in {"potential_health", "uncertain"}:
@@ -170,7 +181,7 @@ def normalize_content_route(data: Any, source_text: str) -> dict[str, Any]:
     if not isinstance(raw_quotes, list):
         raise ContentRoutingError("内容路由引用格式非法")
     quotes = [str(item).strip() for item in raw_quotes if str(item).strip()]
-    if any(quote not in source_text for quote in quotes):
+    if any(not is_grounded(quote, source_text) for quote in quotes):
         raise ContentRoutingError("内容路由引用了输入中不存在的原话")
     return {
         "scope": scope,
