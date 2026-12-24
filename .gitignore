@@ -92,4 +92,5 @@ frontend/server/share-poster/.mobile-v9*.html
 
 # 迁移到 Mac 用的本地文件包（含密钥，绝不能提交）
 fitproof-local-files.tgz
+fitproof-extra-files.tgz
 .codex_tmp/
