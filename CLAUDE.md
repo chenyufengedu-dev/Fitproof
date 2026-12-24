@@ -10,7 +10,7 @@
 
 ## 命令
 
-前端（`frontend/`，Next.js 14 + TypeScript + Tailwind）：
+前端（`frontend/`，Next.js 15 + TypeScript + Tailwind）：
 
 | 用途 | 命令 |
 |---|---|

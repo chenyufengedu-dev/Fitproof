@@ -56,7 +56,7 @@ git clone https://github.com/chenyufengedu-dev/fitproof-evidence.git backend/evi
 
 ## 目录速览
 ```
-frontend/    Next.js 14 + TS + Tailwind，界面全在这
+frontend/    Next.js 15 + TS + Tailwind，界面全在这
 backend/     FastAPI：main.py（视频处理/核验/生成）+ evidence_store.py（证据检索）
 CONTEXT_FOR_NEW_AI.md   ← 最重要！项目设计决策、踩坑记录、开发约定，改代码前先读
 DEPLOY.md    单台云服务器部署手册（nginx + Next + FastAPI）
@@ -75,4 +75,4 @@ DEPLOY.md    单台云服务器部署手册（nginx + Next + FastAPI）
 ---
 
 ## 技术栈
-前端 Next.js 14 / TypeScript / Tailwind；后端 Python + FastAPI；大模型 DeepSeek（OpenAI 兼容）；视频信息 TikHub；语音转写 阿里云 Paraformer（或本地 Whisper）；画面理解 通义千问 VL；证据检索 bge-small-zh 向量 + 关键词混合。
+前端 Next.js 15 / TypeScript / Tailwind；后端 Python + FastAPI；大模型 DeepSeek（OpenAI 兼容）；视频信息 TikHub；语音转写 阿里云 Paraformer（或本地 Whisper）；画面理解 通义千问 VL；证据检索 bge-small-zh 向量 + 关键词混合。

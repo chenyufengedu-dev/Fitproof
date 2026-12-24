@@ -25,7 +25,7 @@
 ## 三、目录
 
 ```
-frontend/                Next.js 14 App Router + TypeScript + Tailwind
+frontend/                Next.js 15 App Router + TypeScript + Tailwind
   app/page.tsx           顶层状态机（input / loading / singleClaims）+ Tab 切换
   app/api/share-poster/  唯一的 Next 服务端接口：生成 9:16 分享长图
   server/share-poster/   分享图渲染器（Playwright 截图）。放 server/ 而不是 public/：public 里的文件谁都能下载
@@ -83,7 +83,7 @@ backend/
 17. **取消分析后不再发起新的付费调用**：前端取消会断开请求，后端 `run_until_disconnect` 收到后竖起标记，每个付费调用前的 `stop_if_cancelled()` 负责停下。新增付费调用时也要加这一句；新开线程要用 `copy_context().run` 把标记带过去。不要改成轮询 `request.is_disconnected()`，隔着限流中间件它永远返回 False。**核验不做取消**：让它跑完存进缓存，用户回来再点就不用重新付费。
 18. **一条结论算「能信 / 要留意 / 别照做」只有一份规则**：`frontend/server/share-poster/verdict-tone.js`，印章、总结卡、「我的」统计和分享图都用它。看的是核验结论和风险等级，不看拆条时的初步归类（`signal`）。绿色只留给能信的，「不建议采纳」「证据不足」风险再低也不是绿色。
 19. **样例的行动建议写在 `single-sample.json` 的 `sample_actions`**，和核验结果一样不请求后端。
-20. **`next.config.js` 关掉了图片优化接口**：页面不用 `next/image`，而 Next 的多个严重漏洞都在那里。要用 `next/image` 时先升级 Next。
+20. **`next.config.js` 关掉了图片优化接口**：页面不用 `next/image`，而 Next 的多个严重漏洞都在那里。已升到 15.5.31，但没用到就继续关着。
 21. **拆条失败不等于没有结论**：`ingest_evidence.py` 把失败的窗口记在 `failed_windows`，不标完成，重跑同一条命令只补这些窗口。
 
 ## 六、视觉
